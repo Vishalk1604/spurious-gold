@@ -1,0 +1,19 @@
+{
+  "name": "obj",
+  "source_file": "obj.obj",
+  "scale_to_cm": 4.8732943469785575,
+  "assume_units": "mm",
+  "normalized": true,
+  "watertight": true,
+  "volume_cm3": 0.516,
+  "volume_method": "exact",
+  "bbox_cm": [
+    1.652,
+    2.5,
+    0.442
+  ],
+  "longest_edge_cm": 2.5,
+  "n_faces": 57464,
+  "clean_obj": "E:\\Spurious-Gold\\assets\\obj.obj",
+  "scale_warning": false
+}

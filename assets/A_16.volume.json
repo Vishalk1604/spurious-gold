@@ -1,0 +1,19 @@
+{
+  "name": "A_16",
+  "source_file": "A_16.obj",
+  "scale_to_cm": 0.1,
+  "assume_units": "mm",
+  "normalized": false,
+  "watertight": true,
+  "volume_cm3": 0.0753,
+  "volume_method": "exact",
+  "bbox_cm": [
+    2.4,
+    2.411,
+    0.61
+  ],
+  "longest_edge_cm": 2.411,
+  "n_faces": 69632,
+  "clean_obj": "E:\\Spurious-Gold\\assets\\A_16.obj",
+  "scale_warning": false
+}

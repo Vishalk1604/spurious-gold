@@ -1,0 +1,19 @@
+{
+  "name": "model_main",
+  "source_file": "model_main.stl",
+  "scale_to_cm": 0.1,
+  "assume_units": "mm",
+  "normalized": false,
+  "watertight": true,
+  "volume_cm3": 1.2636,
+  "volume_method": "exact",
+  "bbox_cm": [
+    2.245,
+    0.545,
+    4.075
+  ],
+  "longest_edge_cm": 4.075,
+  "n_faces": 82700,
+  "clean_obj": "E:\\Spurious-Gold\\assets\\model_main.obj",
+  "scale_warning": false
+}

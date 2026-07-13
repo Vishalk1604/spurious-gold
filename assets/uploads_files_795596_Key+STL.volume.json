@@ -1,0 +1,19 @@
+{
+  "name": "uploads_files_795596_Key+STL",
+  "source_file": "uploads_files_795596_Key+STL.STL",
+  "scale_to_cm": 0.1,
+  "assume_units": "mm",
+  "normalized": false,
+  "watertight": true,
+  "volume_cm3": 0.1273,
+  "volume_method": "exact",
+  "bbox_cm": [
+    0.965,
+    2.964,
+    0.25
+  ],
+  "longest_edge_cm": 2.964,
+  "n_faces": 64528,
+  "clean_obj": "E:\\Spurious-Gold\\assets\\uploads_files_795596_Key+STL.obj",
+  "scale_warning": false
+}

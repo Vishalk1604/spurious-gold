@@ -1,0 +1,19 @@
+{
+  "name": "model_00",
+  "source_file": "model_00.stl",
+  "scale_to_cm": 0.1,
+  "assume_units": "mm",
+  "normalized": false,
+  "watertight": true,
+  "volume_cm3": 0.06,
+  "volume_method": "exact",
+  "bbox_cm": [
+    0.644,
+    0.304,
+    1.208
+  ],
+  "longest_edge_cm": 1.208,
+  "n_faces": 45854,
+  "clean_obj": "E:\\Spurious-Gold\\assets\\model_00.obj",
+  "scale_warning": false
+}

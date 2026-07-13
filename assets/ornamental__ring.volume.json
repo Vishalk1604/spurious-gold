@@ -1,0 +1,19 @@
+{
+  "name": "ornamental__ring",
+  "source_file": "ornamental__ring.stl",
+  "scale_to_cm": 0.1,
+  "assume_units": "mm",
+  "normalized": false,
+  "watertight": true,
+  "volume_cm3": 0.6311,
+  "volume_method": "exact",
+  "bbox_cm": [
+    2.202,
+    0.8,
+    2.2
+  ],
+  "longest_edge_cm": 2.202,
+  "n_faces": 96716,
+  "clean_obj": "E:\\Spurious-Gold\\assets\\ornamental__ring.obj",
+  "scale_warning": false
+}

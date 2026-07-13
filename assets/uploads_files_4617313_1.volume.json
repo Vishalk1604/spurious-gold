@@ -1,0 +1,19 @@
+{
+  "name": "uploads_files_4617313_1",
+  "source_file": "uploads_files_4617313_1.obj",
+  "scale_to_cm": 0.1,
+  "assume_units": "mm",
+  "normalized": false,
+  "watertight": true,
+  "volume_cm3": 0.3997,
+  "volume_method": "exact",
+  "bbox_cm": [
+    2.16,
+    0.6,
+    2.306
+  ],
+  "longest_edge_cm": 2.306,
+  "n_faces": 8406,
+  "clean_obj": "E:\\Spurious-Gold\\assets\\uploads_files_4617313_1.obj",
+  "scale_warning": false
+}
