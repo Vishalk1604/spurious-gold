@@ -1,0 +1,21 @@
+{
+ "asset": "Upload_5996235",
+ "variant": 0,
+ "units": "cm",
+ "world_frame": "board plane z=0, +z up (UE z minus 5.0)",
+ "convention": "world_to_camera, OpenCV (+z fwd, +y down)",
+ "volume_cm3": 0.1892,
+ "bbox_cm": [
+  2.036,
+  1.215,
+  2.035
+ ],
+ "aim_ue": [
+  -8.166087386740628e-06,
+  6.445761237205971e-06,
+  5.6072746924401144
+ ],
+ "radius_cm": null,
+ "lighting": "A",
+ "yaw_offset_deg": 0.0
+}

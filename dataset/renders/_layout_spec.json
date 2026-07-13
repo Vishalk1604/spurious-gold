@@ -1,0 +1,173 @@
+[
+ {
+  "asset": "/Game/GoldAssets/model_main",
+  "label": "model_main",
+  "loc": [
+   0.2249,
+   -2.0291,
+   0.2724
+  ],
+  "rot": [
+   0,
+   10,
+   90
+  ],
+  "cell": [
+   0,
+   0
+  ],
+  "height_cm": 0.545
+ },
+ {
+  "asset": "/Game/GoldAssets/RingInfinity",
+  "label": "RingInfinity",
+  "loc": [
+   -59.511,
+   59.2919,
+   -0.4708
+  ],
+  "rot": [
+   0,
+   35,
+   90
+  ],
+  "cell": [
+   -60,
+   60
+  ],
+  "height_cm": 0.4
+ },
+ {
+  "asset": "/Game/GoldAssets/A_16",
+  "label": "A_16",
+  "loc": [
+   -0.038,
+   59.9376,
+   -0.0432
+  ],
+  "rot": [
+   0,
+   -20,
+   0
+  ],
+  "cell": [
+   0,
+   60
+  ],
+  "height_cm": 0.536
+ },
+ {
+  "asset": "/Game/GoldAssets/Model_00",
+  "label": "Model_00",
+  "loc": [
+   60.4486,
+   59.5952,
+   0.1521
+  ],
+  "rot": [
+   0,
+   50,
+   90
+  ],
+  "cell": [
+   60,
+   60
+  ],
+  "height_cm": 0.304
+ },
+ {
+  "asset": "/Game/GoldAssets/Obj_Mesh",
+  "label": "Obj_Mesh",
+  "loc": [
+   -59.7897,
+   0.1264,
+   -0.0
+  ],
+  "rot": [
+   0,
+   -40,
+   0
+  ],
+  "cell": [
+   -60,
+   0
+  ],
+  "height_cm": 0.442
+ },
+ {
+  "asset": "/Game/GoldAssets/Ornamental_Ring",
+  "label": "Ornamental_Ring",
+  "loc": [
+   60.3762,
+   -1.0336,
+   0.4
+  ],
+  "rot": [
+   0,
+   20,
+   90
+  ],
+  "cell": [
+   60,
+   0
+  ],
+  "height_cm": 0.8
+ },
+ {
+  "asset": "/Game/GoldAssets/Key_STL",
+  "label": "Key_STL",
+  "loc": [
+   -60.1671,
+   -60.1496,
+   -0.025
+  ],
+  "rot": [
+   0,
+   -55,
+   0
+  ],
+  "cell": [
+   -60,
+   -60
+  ],
+  "height_cm": 0.2
+ },
+ {
+  "asset": "/Game/GoldAssets/Upload_4617313",
+  "label": "Upload_4617313",
+  "loc": [
+   0.5764,
+   -60.9984,
+   0.3
+  ],
+  "rot": [
+   0,
+   30,
+   90
+  ],
+  "cell": [
+   0,
+   -60
+  ],
+  "height_cm": 0.6
+ },
+ {
+  "asset": "/Game/GoldAssets/Upload_5996235",
+  "label": "Upload_5996235",
+  "loc": [
+   60.9182,
+   -60.4385,
+   0.6129
+  ],
+  "rot": [
+   0,
+   65,
+   90
+  ],
+  "cell": [
+   60,
+   -60
+  ],
+  "height_cm": 1.215
+ }
+]

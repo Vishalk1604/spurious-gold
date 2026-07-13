@@ -1,0 +1,21 @@
+{
+ "asset": "Key_STL",
+ "variant": 0,
+ "units": "cm",
+ "world_frame": "board plane z=0, +z up (UE z minus 5.0)",
+ "convention": "world_to_camera, OpenCV (+z fwd, +y down)",
+ "volume_cm3": 0.1273,
+ "bbox_cm": [
+  0.965,
+  2.964,
+  0.25
+ ],
+ "aim_ue": [
+  -3.569529464164667e-05,
+  2.4725639545142286e-05,
+  5.099999991618461
+ ],
+ "radius_cm": null,
+ "lighting": "A",
+ "yaw_offset_deg": 0.0
+}
