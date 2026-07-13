@@ -1,0 +1,19 @@
+# Week 1 essentials — geometry / CV / calibration (CPU-only, no GPU needed yet)
+# IMPORTANT: use opencv-CONTRIB (ChArUco/aruco lives in contrib, not base opencv).
+numpy>=1.26
+opencv-contrib-python>=4.10
+trimesh>=4.4
+scipy>=1.13
+scikit-image>=0.24
+pillow>=10.3
+matplotlib>=3.9
+tqdm>=4.66
+pyyaml>=6.0
+
+# Demo app
+streamlit>=1.37
+
+# --- Week 2 ML stack: install SEPARATELY (see README) ---
+# torch/torchvision must match the RTX 5060 (Blackwell, sm_120) -> CUDA 12.8 build:
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+# then:  pip install segmentation-models-pytorch albumentations transformers

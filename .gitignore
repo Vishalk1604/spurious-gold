@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+/data/
+/outputs/
+/renders/
+/runs/
+*.bak
+.DS_Store
+.ipynb_checkpoints/
+# model weights
+*.pth
+*.ckpt
+*.onnx

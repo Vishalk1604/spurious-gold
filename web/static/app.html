@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="theme-color" content="#0b0c10">
+<title>Lumina — Field Capture</title>
+<style>
+  :root{--bg:#0b0c10;--panel:#181a21;--panel2:#1f222b;--line:#2b2f3a;--ink:#e9ecf1;
+        --mut:#98a0b3;--acc:#e8b13a;--accd:#c8952a;--ok:#3ec77a;--warn:#f2b53b;--bad:#ef5b5b;--caveat:#4aa3ff;}
+  *{box-sizing:border-box}
+  body{margin:0;font:16px/1.5 system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink);
+       -webkit-text-size-adjust:100%}
+  .wrap{max-width:560px;margin:0 auto;padding:14px 14px 90px}
+  header{display:flex;align-items:center;gap:10px;padding:6px 2px 12px}
+  .brand{font-weight:800;font-size:19px}.brand span{color:var(--acc)}
+  .tag{color:var(--mut);font-size:12px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+  h2{font-size:15px;margin:0 0 8px;color:var(--acc);text-transform:uppercase;letter-spacing:.05em}
+  label{display:block;font-size:12px;color:var(--mut);margin:0 0 5px;text-transform:uppercase;letter-spacing:.04em}
+  input,select{width:100%;padding:11px 12px;background:var(--panel2);border:1px solid var(--line);
+        border-radius:10px;color:var(--ink);font:inherit}
+  .row{display:flex;gap:10px}.row>*{flex:1}
+  .muted{color:var(--mut);font-size:13px;line-height:1.45}
+  .shots{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:4px}
+  .shot{position:relative;background:var(--panel2);border:1px solid var(--line);border-radius:12px;
+        overflow:hidden;aspect-ratio:4/3;display:flex;align-items:center;justify-content:center;text-align:center}
+  .shot img{width:100%;height:100%;object-fit:cover}
+  .shot .ph{padding:8px}
+  .shot .lbl{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.62);font-size:11px;padding:4px 6px}
+  .shot .num{position:absolute;top:6px;left:6px;background:var(--acc);color:#1a1200;font-weight:800;
+        font-size:11px;border-radius:6px;padding:1px 6px}
+  .shot.done{border-color:var(--ok)}
+  .shot input{position:absolute;inset:0;opacity:0}
+  button{width:100%;padding:14px;border:0;border-radius:12px;background:var(--acc);color:#1a1200;
+        font-weight:800;font-size:16px;cursor:pointer;margin-top:12px}
+  button:disabled{opacity:.45}
+  button.sec{background:var(--panel2);color:var(--ink);border:1px solid var(--line);font-weight:600}
+  .badge{display:inline-block;padding:5px 12px;border-radius:999px;font-weight:800;font-size:14px}
+  .GENUINE,.PASS_WITH_CAVEAT{background:rgba(62,199,122,.16);color:var(--ok)}
+  .PASS_WITH_CAVEAT{background:rgba(74,163,255,.16);color:var(--caveat)}
+  .SUSPICIOUS{background:rgba(242,181,59,.16);color:var(--warn)}
+  .FAIL{background:rgba(239,91,91,.16);color:var(--bad)}
+  .LOW{background:rgba(242,181,59,.16);color:var(--warn)}
+  .big{font-size:30px;font-weight:800}.u{font-size:15px;color:var(--mut)}
+  .diag{font-size:13px;padding:7px 0;border-top:1px solid var(--line);display:flex;gap:8px}
+  .dot{width:9px;height:9px;border-radius:50%;margin-top:6px;flex:none}
+  .dot.ok{background:var(--ok)}.dot.no{background:var(--bad)}
+  details summary{cursor:pointer;color:var(--acc);font-size:14px;font-weight:600}
+  code{background:var(--panel2);padding:1px 6px;border-radius:5px;font-size:12px}
+  a{color:var(--acc)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">Lumin<span>a</span></div>
+    <div class="tag">Field Capture · Gold Authentication</div>
+  </header>
+
+  <div class="card">
+    <div class="muted">Print the <b>ChArUco board</b>, place the item at its <b>centre</b>, keep the whole board in frame, and shoot each position below. <span id="calibnote"></span></div>
+  </div>
+
+  <div class="card">
+    <h2>Capture <span id="count" class="muted" style="text-transform:none;letter-spacing:0"></span></h2>
+    <div class="shots" id="shots"></div>
+    <label style="margin-top:12px">Extra shots (more angles = better)</label>
+    <div class="shot" style="aspect-ratio:auto;height:52px;border-radius:10px">
+      <span class="ph muted">+ add extra shot</span>
+      <input id="extra" type="file" accept="image/*" capture="environment">
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Item details</h2>
+    <div class="row">
+      <div><label>Weight (g)</label><input id="weight" type="number" inputmode="decimal" step="0.01" placeholder="e.g. 22.3"></div>
+      <div><label>Declared karat</label>
+        <select id="karat"><option value="">—</option><option>24K</option><option>22K</option>
+          <option>18K</option><option>14K</option><option>10K</option></select></div>
+    </div>
+    <button id="go" disabled>Analyze</button>
+  </div>
+
+  <div id="out"></div>
+
+  <div class="card">
+    <details>
+      <summary>Calibrate this phone (optional, improves accuracy)</summary>
+      <p class="muted" style="margin-top:8px">Take 12–15 photos of the board alone from many angles/distances, then add them all here once.</p>
+      <div class="shot" style="aspect-ratio:auto;height:52px;border-radius:10px">
+        <span id="calcount" class="ph muted">+ add board photos</span>
+        <input id="calfiles" type="file" accept="image/*" multiple>
+      </div>
+      <button id="calbtn" class="sec" disabled>Calibrate</button>
+      <div id="calout" class="muted" style="margin-top:8px"></div>
+    </details>
+  </div>
+
+  <p class="muted" style="text-align:center">Backend: <span id="host"></span> · <a href="/">full site</a></p>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+$('host').textContent=location.host;
+let PHONE=localStorage.getItem('lumina_phone')||('phone-'+Math.random().toString(36).slice(2,8));
+localStorage.setItem('lumina_phone',PHONE);
+let POSITIONS=[], shots={}, extras=[], calFiles=[];
+
+async function init(){
+  let cfg={positions:[],calibrated:false,board:{squares_x:7,squares_y:5,square_mm:20}};
+  try{ cfg=await (await fetch('/app/config?phone_id='+PHONE)).json(); }catch(e){}
+  POSITIONS=cfg.positions;
+  $('calibnote').innerHTML = cfg.calibrated
+    ? 'This phone is <b style="color:var(--ok)">calibrated</b>.'
+    : 'Uncalibrated — results use an estimated lens; calibrate below for best accuracy.';
+  const g=$('shots'); g.innerHTML='';
+  POSITIONS.forEach((p,i)=>{
+    const d=document.createElement('label'); d.className='shot'; d.id='shot'+i;
+    d.innerHTML=`<span class="num">${i+1}</span><span class="ph muted">${p.label}<br><span style="font-size:11px">${p.hint}</span></span>
+      <input type="file" accept="image/*" capture="environment">`;
+    d.querySelector('input').onchange=e=>setShot(i,p.label,e.target.files[0]);
+    g.appendChild(d);
+  });
+  updateCount();
+}
+function setShot(i,label,file){
+  if(!file) return;
+  shots[i]={label,file};
+  const d=$('shot'+i); d.classList.add('done');
+  d.innerHTML=`<span class="num">${i+1}</span><img src="${URL.createObjectURL(file)}">
+    <span class="lbl">${label} ✓ · tap to retake</span>
+    <input type="file" accept="image/*" capture="environment">`;
+  d.querySelector('input').onchange=e=>setShot(i,label,e.target.files[0]);
+  updateCount();
+}
+$('extra').onchange=e=>{ if(e.target.files[0]){extras.push(e.target.files[0]); e.target.value=''; updateCount();} };
+function updateCount(){
+  const n=Object.keys(shots).length+extras.length;
+  $('count').textContent=`(${n} shot${n==1?'':'s'})`;
+  $('go').disabled = n<3;
+}
+$('calfiles').onchange=e=>{ calFiles=[...e.target.files]; $('calcount').textContent=`${calFiles.length} board photos selected`;
+  $('calbtn').disabled=calFiles.length<3; };
+
+$('calbtn').onclick=async()=>{
+  $('calbtn').disabled=true; $('calout').textContent='Calibrating…';
+  const fd=new FormData(); fd.append('phone_id',PHONE);
+  calFiles.forEach((f,i)=>fd.append('files',f,`b${i}.jpg`));
+  try{ const r=await (await fetch('/app/calibrate',{method:'POST',body:fd})).json();
+    $('calout').innerHTML = r.error ? `<span style="color:var(--bad)">${r.error}</span>`
+      : `Calibrated ✓ using ${r.n_used} views, reproj RMS ${r.rms}px. <b style="color:var(--ok)">Saved for this phone.</b>`;
+    if(!r.error) $('calibnote').innerHTML='This phone is <b style="color:var(--ok)">calibrated</b>.';
+  }catch(e){ $('calout').textContent='Calibration failed: '+e; }
+  $('calbtn').disabled=false;
+};
+
+$('go').onclick=async()=>{
+  $('go').disabled=true; $('go').textContent='Analyzing…'; $('out').innerHTML='';
+  const fd=new FormData();
+  fd.append('phone_id',PHONE);
+  const w=$('weight').value, k=$('karat').value;
+  if(w) fd.append('weight_g',w); if(k) fd.append('declared_karat',k);
+  Object.entries(shots).forEach(([i,s])=>fd.append('files',s.file,`${i}_${s.label.replace(/\s/g,'')}.jpg`));
+  extras.forEach((f,j)=>fd.append('files',f,`extra${j}.jpg`));
+  try{
+    const r=await fetch('/app/analyze',{method:'POST',body:fd});
+    render(await r.json());
+  }catch(e){ $('out').innerHTML=`<div class="card" style="color:var(--bad)">${e}</div>`; }
+  $('go').disabled=false; $('go').textContent='Analyze';
+  window.scrollTo({top:$('out').offsetTop-60,behavior:'smooth'});
+};
+
+function render(j){
+  let h='<div class="card">';
+  if(j.error && j.n_views_used<3){
+    h+=`<h2>Not enough good shots</h2><div class="muted">${j.error}</div>`;
+  }else{
+    if(j.low_confidence){
+      h+=`<span class="badge LOW">LOW CONFIDENCE</span>
+          <div class="muted" style="margin-top:8px">Hull too small/degenerate — item may be below the reliable size, or too few clean views.</div>`;
+    }else{
+      h+=`<div class="big">${j.predicted_volume_cm3}<span class="u"> cm³</span></div>
+          <div class="muted">predicted volume · raw hull ${j.v_hull_cm3} cm³ · ${j.n_views_used} views used${j.calibrated?'':' · <span style="color:var(--warn)">uncalibrated lens</span>'}</div>`;
+    }
+    if(j.density){const d=j.density;
+      h+=`<div style="margin-top:12px"><span class="badge ${d.status}">${d.status.replace(/_/g,' ')}</span></div>
+          <div class="muted" style="margin-top:8px">measured ρ = <b>${d.measured_density}</b> g/cm³ (band ${d.density_low}–${d.density_high}) vs ${d.declared_karat} expected ${d.expected_low}–${d.expected_high}</div>
+          <div class="muted" style="margin-top:6px">${d.message}</div>`;
+    }else if(!j.low_confidence){
+      h+=`<div class="muted" style="margin-top:10px">Add weight + karat for a density verdict.</div>`;
+    }
+  }
+  // per-image diagnostics
+  if(j.diagnostics && j.diagnostics.length){
+    h+='<h2 style="margin-top:16px">Shots</h2>';
+    const bad=j.diagnostics.filter(d=>!d.ok);
+    if(bad.length) h+=`<div class="muted" style="margin-bottom:6px;color:var(--warn)">Retake ${bad.length} shot(s):</div>`;
+    j.diagnostics.forEach(d=>{
+      h+=`<div class="diag"><span class="dot ${d.ok?'ok':'no'}"></span><div>
+          <b>${d.image}</b> — ${d.ok?`board ${d.corners} corners · object ${d.mask_px}px`:d.reason}${d.corners!=null&&!d.ok?` (corners ${d.corners})`:''}</div></div>`;
+    });
+  }
+  h+=`<div class="muted" style="margin-top:12px;font-size:11px">model ${j.seg_source||''} · ${j.reg_source||''}</div></div>`;
+  $('out').innerHTML=h;
+}
+init();
+</script>
+</body>
+</html>
