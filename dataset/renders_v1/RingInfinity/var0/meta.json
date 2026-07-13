@@ -1,0 +1,21 @@
+{
+ "asset": "RingInfinity",
+ "variant": 0,
+ "units": "cm",
+ "world_frame": "board plane z=0, +z up (UE z minus 5.0)",
+ "convention": "world_to_camera, OpenCV (+z fwd, +y down)",
+ "volume_cm3": 0.241,
+ "bbox_cm": [
+  0.707,
+  1.787,
+  1.718
+ ],
+ "aim_ue": [
+  -6.724195711249603e-05,
+  7.668315322950647e-06,
+  5.200158071947098
+ ],
+ "radius_cm": 11.0,
+ "lighting": "var0",
+ "yaw_offset_deg": 0.0
+}

@@ -1,0 +1,21 @@
+{
+ "asset": "Ornamental_Ring",
+ "variant": 1,
+ "units": "cm",
+ "world_frame": "board plane z=0, +z up (UE z minus 5.0)",
+ "convention": "world_to_camera, OpenCV (+z fwd, +y down)",
+ "volume_cm3": 0.6311,
+ "bbox_cm": [
+  2.202,
+  0.8,
+  2.2
+ ],
+ "aim_ue": [
+  -0.4015392516131089,
+  -0.25579853963849297,
+  5.40000849366188
+ ],
+ "radius_cm": 11.0,
+ "lighting": "var1",
+ "yaw_offset_deg": 25.0
+}

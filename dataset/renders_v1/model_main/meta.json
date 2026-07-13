@@ -1,0 +1,9 @@
+{
+  "asset": "model_main",
+  "volume_cm3": 1.2636,
+  "units": "cm",
+  "world_frame": "board plane z=0, +z up",
+  "convention": "world_to_camera, OpenCV (+z fwd, +y down)",
+  "rig": "9-cam: 1 nadir + 4@45deg + 4@18deg, radius 12cm, aim (0,0,2.037)",
+  "intrinsics_note": "native 664x856 FOV90 -> center-square crop -> 1024; fx=fy=cx=cy=512"
+}
