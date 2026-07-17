@@ -20,6 +20,28 @@ import os
 import cv2
 import numpy as np
 
+try:                                    # let OpenCV read iPhone/Android HEIC/HEIF photos
+    import pillow_heif
+    pillow_heif.register_heif_opener()
+    _HEIF = True
+except Exception:
+    _HEIF = False
+
+
+def _read_image(path):
+    """Decode a photo to BGR. Falls back to Pillow (+HEIF) when OpenCV can't read the
+    format (e.g. iPhone/Android .heic), so phone captures don't come back 'unreadable'."""
+    img = cv2.imread(path, cv2.IMREAD_COLOR)
+    if img is not None:
+        return img
+    try:
+        from PIL import Image, ImageOps
+        im = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
+        return cv2.cvtColor(np.array(im), cv2.COLOR_RGB2BGR)
+    except Exception:
+        return None
+
+
 from src.carving.space_carving import View, estimate_volume
 from src.charuco import (BoardSpec, get_detector, detect_board, estimate_pose_cm,
                          fov_intrinsics, make_board_cm)
@@ -57,6 +79,12 @@ def _reg_path():
                            os.path.join(ROOT, "runs", "regressor_v1", "correction.joblib"))
 
 
+def _reg_capture_path():
+    # regressor re-fit for the phone-capture geometry (run_images_charuco); falls back to
+    # the render regressor if the capture one hasn't been trained yet.
+    return os.path.join(ROOT, "runs", "regressor", "correction_capture.joblib")
+
+
 class Pipeline:
     """Holds the loaded seg model + correction regressor."""
 
@@ -67,6 +95,8 @@ class Pipeline:
         self.seg_source = None
         self.reg = None
         self.reg_source = None
+        self.reg_capture = None
+        self.reg_capture_source = None
         self.val_iou = None
 
     def load(self):
@@ -94,6 +124,14 @@ class Pipeline:
             raise RuntimeError("no correction regressor under runs/regressor[_v1]/")
         self.reg = joblib.load(reg_path)
         self.reg_source = os.path.relpath(reg_path, ROOT)
+
+        cap = _reg_capture_path()
+        if os.path.exists(cap):
+            self.reg_capture = joblib.load(cap)
+            self.reg_capture_source = os.path.relpath(cap, ROOT)
+        else:                                   # not trained yet -> reuse render regressor
+            self.reg_capture = self.reg
+            self.reg_capture_source = self.reg_source
         return self
 
     # ---- segmentation -----------------------------------------------------
@@ -121,16 +159,37 @@ class Pipeline:
         return prob > 0.5
 
     # ---- correction regressor --------------------------------------------
-    def correct(self, desc):
-        model = self.reg["model"]
-        feats = self.reg["features"]
-        min_hull = self.reg.get("min_hull", 0.01)
+    def correct(self, desc, reg=None):
+        reg = reg or self.reg
+        model = reg["model"]
+        feats = reg["features"]
+        min_hull = reg.get("min_hull", 0.01)
         v_hull = float(desc.get("v_hull_cm3", 0.0))
         if v_hull < min_hull:
             return None, True          # degenerate hull -> abstain (LOW CONFIDENCE)
         row = np.array([[float(desc.get(f, 0.0)) for f in feats]])
         log_corr = float(model.predict(row)[0])
         return v_hull * float(np.exp(log_corr)), False
+
+
+def _hull_payload(grid, max_vox=20000):
+    """Compact JSON of the carved hull for the web 3D viewer: SURFACE voxels only
+    (a voxel with at least one empty face-neighbour), centred at the origin, in cm."""
+    occ = grid.occupied
+    if not occ.any():
+        return None
+    o3 = occ.reshape(grid.dims)
+    p = np.pad(o3, 1)
+    surf3 = o3 & ((~p[:-2, 1:-1, 1:-1]) | (~p[2:, 1:-1, 1:-1]) |
+                  (~p[1:-1, :-2, 1:-1]) | (~p[1:-1, 2:, 1:-1]) |
+                  (~p[1:-1, 1:-1, :-2]) | (~p[1:-1, 1:-1, 2:]))
+    pts = grid.centers[surf3.ravel()]
+    pts = pts - pts.mean(axis=0)
+    if len(pts) > max_vox:
+        pts = pts[np.random.default_rng(0).choice(len(pts), max_vox, replace=False)]
+    return {"size": round(float(grid.voxel_size), 4),
+            "n_total": int(occ.sum()),
+            "centers": [[round(float(v), 3) for v in p] for p in pts]}
 
 
 def _png_thumb_b64(mask_bool, side=140):
@@ -171,8 +230,8 @@ def run_folder(pipe: Pipeline, folder: str, weight_g=None, declared_karat=None):
         views.append(View(K=np.array(e["K"]), R=np.array(e["R"]),
                           t=np.array(e["t"]), mask=mask))
 
-    v_hull, desc, _ = estimate_volume(views, BOUNDS_MIN, BOUNDS_MAX, VOXEL,
-                                      allow_miss=ALLOW_MISS)
+    v_hull, desc, grid = estimate_volume(views, BOUNDS_MIN, BOUNDS_MAX, VOXEL,
+                                         allow_miss=ALLOW_MISS)
     v_true, abstain = pipe.correct(desc)
 
     result = {
@@ -181,6 +240,7 @@ def run_folder(pipe: Pipeline, folder: str, weight_g=None, declared_karat=None):
         "low_confidence": bool(abstain),
         "predicted_volume_cm3": None if abstain else round(float(v_true), 4),
         "masks": thumbs,
+        "hull": _hull_payload(grid),
         "seg_source": pipe.seg_source,
         "reg_source": pipe.reg_source,
     }
@@ -227,9 +287,14 @@ def _apply_density(result, v_true, abstain, weight_g, declared_karat):
 
 # --- board-relative capture (phone/jig): poses recovered from ChArUco per image ---
 # Object rests near the board CENTRE; each view's camera pose comes from the printed
-# board (no cameras.json). Validated end-to-end in src/capture_selfcheck.py.
+# board (no cameras.json). Validated end-to-end in src/capture_selfcheck.py. The bounds,
+# voxel and allow_miss here MUST match src/synth/gen_capture_data.py (the regressor is
+# re-fit for exactly this carving config).
 CAPTURE_HALF_XY_CM = 4.0     # object must sit within +/- this of the board centre
 CAPTURE_HEIGHT_CM = 5.0      # and below this height
+CAPTURE_VOXEL = 0.04         # matches gen_capture_data.py
+CAPTURE_ALLOW_MISS = 0       # strict carving: jig views are clean (empties already dropped),
+                             # so no slack -> a much tighter, more-correctable hull
 
 
 def run_images_charuco(pipe, image_paths, weight_g=None, declared_karat=None,
@@ -244,9 +309,9 @@ def run_images_charuco(pipe, image_paths, weight_g=None, declared_karat=None,
     views, thumbs, diag = [], [], []
     for path in image_paths:
         name = os.path.basename(path)
-        bgr = cv2.imread(path, cv2.IMREAD_COLOR)
+        bgr = _read_image(path)
         if bgr is None:
-            diag.append({"image": name, "ok": False, "reason": "unreadable"})
+            diag.append({"image": name, "ok": False, "reason": "unreadable file format"})
             continue
         h, w = bgr.shape[:2]
         Ki, di = (K, dist) if K is not None else fov_intrinsics(w, h, hfov_deg)
@@ -273,7 +338,7 @@ def run_images_charuco(pipe, image_paths, weight_g=None, declared_karat=None,
     result = {
         "n_images": len(image_paths), "n_views_used": len(views),
         "calibrated": K is not None, "diagnostics": diag, "masks": thumbs,
-        "seg_source": pipe.seg_source, "reg_source": pipe.reg_source,
+        "seg_source": pipe.seg_source, "reg_source": pipe.reg_capture_source,
     }
     if len(views) < 3:
         result["error"] = ("Need >=3 clear views (board fully visible + object segmented). "
@@ -282,10 +347,11 @@ def run_images_charuco(pipe, image_paths, weight_g=None, declared_karat=None,
 
     bmin = [cxy[0] - CAPTURE_HALF_XY_CM, cxy[1] - CAPTURE_HALF_XY_CM, 0.0]
     bmax = [cxy[0] + CAPTURE_HALF_XY_CM, cxy[1] + CAPTURE_HALF_XY_CM, CAPTURE_HEIGHT_CM]
-    v_hull, desc, _ = estimate_volume(views, bmin, bmax, VOXEL, allow_miss=ALLOW_MISS)
-    v_true, abstain = pipe.correct(desc)
+    v_hull, desc, grid = estimate_volume(views, bmin, bmax, CAPTURE_VOXEL, allow_miss=CAPTURE_ALLOW_MISS)
+    v_true, abstain = pipe.correct(desc, reg=pipe.reg_capture)
     result["v_hull_cm3"] = round(float(v_hull), 4)
     result["low_confidence"] = bool(abstain)
     result["predicted_volume_cm3"] = None if abstain else round(float(v_true), 4)
+    result["hull"] = _hull_payload(grid)
     _apply_density(result, v_true, abstain, weight_g, declared_karat)
     return result

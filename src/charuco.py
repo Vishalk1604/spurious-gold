@@ -25,8 +25,10 @@ ARUCO_DICT = cv2.aruco.DICT_4X4_50
 class BoardSpec:
     squares_x: int = 7                 # chessboard squares horizontally
     squares_y: int = 5                 # chessboard squares vertically
-    square_length_mm: float = 20.0     # printed size of one square -- MEASURE after printing
-    marker_length_mm: float = 15.0     # printed size of the aruco marker inside a square
+    # MEASURED after printing: the 100 mm ref bar printed as 123 mm (1.23x), so the
+    # nominal 20 mm squares are physically 24.6 mm. This sets the whole metric scale.
+    square_length_mm: float = 24.6     # printed size of one square -- MEASURE after printing
+    marker_length_mm: float = 18.45    # 15 mm nominal x 1.23 (does not affect pose)
     dict_id: int = ARUCO_DICT
 
     @property

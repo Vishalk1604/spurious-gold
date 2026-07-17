@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import base64
 import glob
+import io
 import json
 import os
 import tempfile
+import time
 import zipfile
 
 import cv2
@@ -24,7 +26,27 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from web.pipeline import Pipeline, run_folder, run_images_charuco
-from src.charuco import BoardSpec, calibrate_camera
+from src.charuco import (BoardSpec, calibrate_camera, get_detector, detect_board,
+                         estimate_pose_cm, fov_intrinsics)
+from src.density import KARAT_DENSITY
+
+
+def _decode_bytes(data):
+    """Bytes -> BGR, with a Pillow(+HEIF) fallback for iPhone/Android .heic."""
+    arr = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+    if arr is not None:
+        return arr
+    try:
+        from PIL import Image, ImageOps
+        im = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB")
+        return cv2.cvtColor(np.array(im), cv2.COLOR_RGB2BGR)
+    except Exception:
+        return None
+
+
+def _safe_name(s):
+    s = "".join(c if (c.isalnum() or c in "-_ ") else "_" for c in (s or "")).strip().replace(" ", "_")
+    return s[:60] or "object"
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
@@ -262,11 +284,75 @@ async def app_analyze(files: list[UploadFile] = File(...), weight_g: str = Form(
             return JSONResponse({"error": f"pipeline error: {e}"}, status_code=500)
 
 
+@app.post("/app/collect")
+async def app_collect(files: list[UploadFile] = File(...), object_name: str = Form(...),
+                      weight_g: str = Form(None), declared_karat: str = Form(None),
+                      notes: str = Form(""), has_stone: str = Form("false"),
+                      phone_id: str = Form(""), hfov_deg: str = Form("65")):
+    """DEV data collection: save the raw photos + all details + ChArUco poses into
+    dataset/real/<object>/<session>/, and report board detection per shot so a bad
+    capture can be retaken on the spot. No GPU / no seg -- fast."""
+    obj = _safe_name(object_name)
+    session = time.strftime("%Y%m%d_%H%M%S")
+    d = os.path.join(ROOT, "dataset", "real", obj, session)
+    os.makedirs(d, exist_ok=True)
+    spec = BoardSpec()
+    detector = get_detector(spec)
+    K, dist = _load_calib(phone_id)
+    cams, shots, ok = [], [], 0
+    for i, f in enumerate(files):
+        bgr = _decode_bytes(f.file.read())
+        if bgr is None:
+            shots.append({"image": f"view_{i:02d}", "board_ok": False, "corners": 0,
+                          "reason": "unreadable"})
+            continue
+        cv2.imwrite(os.path.join(d, f"view_{i:02d}.jpg"), bgr, [cv2.IMWRITE_JPEG_QUALITY, 92])
+        h, w = bgr.shape[:2]
+        Ki, di = (K, dist) if K is not None else fov_intrinsics(w, h, float(hfov_deg or 65))
+        cc, ci = detect_board(detector, bgr)
+        ncor = 0 if ci is None else int(len(ci))
+        pose = estimate_pose_cm(spec, cc, ci, Ki, di) if ncor >= 6 else None
+        e = {"image": f"view_{i:02d}.jpg", "corners": ncor, "image_size": [w, h],
+             "calibrated": K is not None}
+        if pose is not None:
+            R, t, _ = pose
+            e.update({"K": Ki.tolist(), "R": R.tolist(), "t": t.tolist()})
+            ok += 1
+        cams.append(e)
+        shots.append({"image": f"view_{i:02d}.jpg", "board_ok": pose is not None,
+                      "corners": ncor, "reason": None if pose is not None else "board not detected"})
+    json.dump(cams, open(os.path.join(d, "cameras.json"), "w"), indent=1)
+
+    w_g = float(weight_g) if weight_g not in (None, "", "null") else None
+    kar = declared_karat if declared_karat not in (None, "", "null") else None
+    stone = str(has_stone).lower() in ("true", "1", "on", "yes")
+    vol = dens_mid = None
+    if kar in KARAT_DENSITY:
+        dens_mid = round(sum(KARAT_DENSITY[kar]) / 2, 3)
+        # A stone-set piece has GROSS weight (metal + stone), so weight/gold-density is
+        # NOT a valid gold volume label -> leave it null so training auto-excludes it.
+        if w_g and not stone:
+            vol = round(w_g / dens_mid, 4)      # clean-gold volume label from weight + karat
+    meta = {"object": object_name, "session": session, "weight_g": w_g,
+            "declared_karat": kar, "notes": notes, "has_stone": stone,
+            "weight_is_gross": stone,           # gross = includes stone; not a clean gold label
+            "clean_gold_label": (vol is not None),  # usable as a volume/density training example?
+            "use_for": (["segmentation", "stone_subtraction"] if stone
+                        else ["segmentation", "volume_regressor", "density"]),
+            "n_views": len(files), "board_ok_count": ok,
+            "volume_cm3_from_weight": vol, "density_mid_gpcm3": dens_mid,
+            "phone_id": _safe_id(phone_id), "timestamp": session}
+    json.dump(meta, open(os.path.join(d, "meta.json"), "w"), indent=2)
+    return {"saved": os.path.relpath(d, ROOT).replace("\\", "/"), "n": len(files),
+            "board_ok": ok, "shots": shots, "volume_from_weight": vol,
+            "object": object_name, "weight_g": w_g, "karat": kar}
+
+
 @app.post("/app/calibrate")
 async def app_calibrate(files: list[UploadFile] = File(...), phone_id: str = Form(...)):
     imgs, size = [], None
     for f in files:
-        arr = cv2.imdecode(np.frombuffer(f.file.read(), np.uint8), cv2.IMREAD_COLOR)
+        arr = _decode_bytes(f.file.read())
         if arr is not None:
             imgs.append(arr)
             size = (arr.shape[1], arr.shape[0])

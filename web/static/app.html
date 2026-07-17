@@ -63,6 +63,22 @@
   </div>
 
   <div class="card">
+    <label style="display:flex;align-items:center;gap:10px;text-transform:none;font-size:15px;margin:0">
+      <input type="checkbox" id="collectToggle" style="width:auto;transform:scale(1.3)">
+      <b>🔧 Collect mode</b> <span class="muted" style="font-size:12px">— save photos + details for training</span>
+    </label>
+    <div id="collectFields" style="display:none;margin-top:12px">
+      <label>Object ID / name (required)</label>
+      <input id="objid" placeholder="e.g. ring_01">
+      <label style="margin-top:10px">Notes</label>
+      <input id="notes" placeholder="hallmark text, colour, shape…">
+      <label style="display:flex;align-items:center;gap:6px;text-transform:none;margin-top:12px">
+        <input type="checkbox" id="stone" style="width:auto"> has stone(s)</label>
+      <div class="muted" style="font-size:12px;margin-top:8px">Saves to <code>dataset/real/&lt;object&gt;/</code>. Take all 6 angles; weight+karat below give the volume label.</div>
+    </div>
+  </div>
+
+  <div class="card">
     <h2>Capture <span id="count" class="muted" style="text-transform:none;letter-spacing:0"></span></h2>
     <div class="shots" id="shots"></div>
     <label style="margin-top:12px">Extra shots (more angles = better)</label>
@@ -106,7 +122,14 @@ const $=id=>document.getElementById(id);
 $('host').textContent=location.host;
 let PHONE=localStorage.getItem('lumina_phone')||('phone-'+Math.random().toString(36).slice(2,8));
 localStorage.setItem('lumina_phone',PHONE);
-let POSITIONS=[], shots={}, extras=[], calFiles=[];
+let POSITIONS=[], shots={}, extras=[], calFiles=[], COLLECT=false;
+window.addEventListener('DOMContentLoaded',()=>{
+  $('collectToggle').onchange=e=>{ COLLECT=e.target.checked;
+    $('collectFields').style.display=COLLECT?'block':'none';
+    $('go').textContent=COLLECT?'Check & Save':'Analyze';
+    document.querySelector('header .tag').textContent=COLLECT?'DEV · Data Collection':'Field Capture · Gold Authentication';
+    updateCount(); };
+});
 
 async function init(){
   let cfg={positions:[],calibrated:false,board:{squares_x:7,squares_y:5,square_mm:20}};
@@ -139,15 +162,28 @@ $('extra').onchange=e=>{ if(e.target.files[0]){extras.push(e.target.files[0]); e
 function updateCount(){
   const n=Object.keys(shots).length+extras.length;
   $('count').textContent=`(${n} shot${n==1?'':'s'})`;
-  $('go').disabled = n<3;
+  $('go').disabled = n<3 || (COLLECT && !($('objid').value||'').trim());
 }
 $('calfiles').onchange=e=>{ calFiles=[...e.target.files]; $('calcount').textContent=`${calFiles.length} board photos selected`;
   $('calbtn').disabled=calFiles.length<3; };
 
+// Re-encode any captured photo to a downscaled JPEG in the browser, so the server
+// always gets a decodable file (fixes iPhone/HEIF "unreadable") and uploads are small.
+async function toJpeg(file,max=1600){
+  try{
+    const url=URL.createObjectURL(file);
+    const img=await new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej('x');im.src=url;});
+    const s=Math.min(1,max/Math.max(img.width,img.height||1));
+    const c=document.createElement('canvas'); c.width=Math.max(1,Math.round(img.width*s)); c.height=Math.max(1,Math.round((img.height||1)*s));
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(url);
+    return (await new Promise(res=>c.toBlob(res,'image/jpeg',0.9)))||file;
+  }catch(e){ return file; }   // undecodable in-browser (e.g. HEIC on Android) -> send raw
+}
+
 $('calbtn').onclick=async()=>{
-  $('calbtn').disabled=true; $('calout').textContent='Calibrating…';
+  $('calbtn').disabled=true; $('calout').textContent='Preparing photos…';
   const fd=new FormData(); fd.append('phone_id',PHONE);
-  calFiles.forEach((f,i)=>fd.append('files',f,`b${i}.jpg`));
+  for(let i=0;i<calFiles.length;i++) fd.append('files', await toJpeg(calFiles[i]), `b${i}.jpg`);
   try{ const r=await (await fetch('/app/calibrate',{method:'POST',body:fd})).json();
     $('calout').innerHTML = r.error ? `<span style="color:var(--bad)">${r.error}</span>`
       : `Calibrated ✓ using ${r.n_used} views, reproj RMS ${r.rms}px. <b style="color:var(--ok)">Saved for this phone.</b>`;
@@ -157,20 +193,57 @@ $('calbtn').onclick=async()=>{
 };
 
 $('go').onclick=async()=>{
-  $('go').disabled=true; $('go').textContent='Analyzing…'; $('out').innerHTML='';
+  $('go').disabled=true; $('go').textContent='Preparing…'; $('out').innerHTML='';
   const fd=new FormData();
   fd.append('phone_id',PHONE);
   const w=$('weight').value, k=$('karat').value;
   if(w) fd.append('weight_g',w); if(k) fd.append('declared_karat',k);
-  Object.entries(shots).forEach(([i,s])=>fd.append('files',s.file,`${i}_${s.label.replace(/\s/g,'')}.jpg`));
-  extras.forEach((f,j)=>fd.append('files',f,`extra${j}.jpg`));
+  // collect mode keeps higher resolution for labeling/training
+  const maxdim = COLLECT ? 2200 : 1600;
+  for(const [i,s] of Object.entries(shots)) fd.append('files', await toJpeg(s.file,maxdim), `${i}_${s.label.replace(/\s/g,'')}.jpg`);
+  for(let j=0;j<extras.length;j++) fd.append('files', await toJpeg(extras[j],maxdim), `extra${j}.jpg`);
   try{
-    const r=await fetch('/app/analyze',{method:'POST',body:fd});
-    render(await r.json());
+    if(COLLECT){
+      fd.append('object_name', $('objid').value.trim());
+      fd.append('notes', $('notes').value||'');
+      fd.append('has_stone', $('stone').checked?'true':'false');
+      $('go').textContent='Saving…';
+      const r=await (await fetch('/app/collect',{method:'POST',body:fd})).json();
+      renderCollect(r);
+    } else {
+      $('go').textContent='Analyzing…';
+      const r=await fetch('/app/analyze',{method:'POST',body:fd});
+      render(await r.json());
+    }
   }catch(e){ $('out').innerHTML=`<div class="card" style="color:var(--bad)">${e}</div>`; }
-  $('go').disabled=false; $('go').textContent='Analyze';
+  $('go').disabled=false; $('go').textContent=COLLECT?'Check & Save':'Analyze';
   window.scrollTo({top:$('out').offsetTop-60,behavior:'smooth'});
 };
+
+function renderCollect(r){
+  if(r.error){ $('out').innerHTML=`<div class="card" style="color:var(--bad)">${r.error}</div>`; return; }
+  const bad=(r.shots||[]).filter(s=>!s.board_ok);
+  const okAll = bad.length===0;
+  let h=`<div class="card">
+    <span class="badge ${okAll?'PASS_WITH_CAVEAT':'SUSPICIOUS'}">${okAll?'SAVED ✓':'SAVED ⚠'}</span>
+    <div class="muted" style="margin-top:8px"><b>${r.object}</b> → <code>${r.saved}</code><br>
+      board detected in <b>${r.board_ok}/${r.n}</b> shots${r.volume_from_weight?` · volume label ${r.volume_from_weight} cm³`:''}${r.weight_g?` · ${r.weight_g} g`:''}${r.karat?` · ${r.karat}`:''}</div>`;
+  if(!okAll){
+    h+=`<div class="muted" style="margin-top:8px;color:var(--warn)">⚠ Retake these before moving on (whole board in frame, in focus):</div>`;
+    (r.shots||[]).forEach((s,i)=>{ if(!s.board_ok) h+=`<div class="diag"><span class="dot no"></span><div>${s.image} — ${s.reason} (corners ${s.corners})</div></div>`; });
+  } else {
+    h+=`<div class="muted" style="margin-top:8px;color:var(--ok)">All shots good. Object saved — advancing to the next.</div>`;
+  }
+  h+='</div>';
+  $('out').innerHTML=h;
+  if(okAll){
+    // auto-advance: clear shots, bump object id (ring_01 -> ring_02), keep weight/karat blank for next
+    shots={}; extras=[]; init();
+    const m=($('objid').value||'').match(/^(.*?)(\d+)\s*$/);
+    if(m){ const n=(parseInt(m[2])+1).toString().padStart(m[2].length,'0'); $('objid').value=m[1]+n; }
+    $('weight').value=''; $('stone').checked=false; $('notes').value='';
+  }
+}
 
 function render(j){
   let h='<div class="card">';
@@ -202,10 +275,18 @@ function render(j){
           <b>${d.image}</b> — ${d.ok?`board ${d.corners} corners · object ${d.mask_px}px`:d.reason}${d.corners!=null&&!d.ok?` (corners ${d.corners})`:''}</div></div>`;
     });
   }
+  if(j.hull&&j.hull.centers&&j.hull.centers.length){
+    h+=`<h2 style="margin-top:16px">3D reconstruction</h2>
+        <div id="hullview" style="width:100%;height:280px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;overflow:hidden"></div>
+        <div class="muted" style="font-size:11px;margin-top:4px">${j.hull.n_total.toLocaleString()} voxels · drag to rotate</div>`;
+  }
   h+=`<div class="muted" style="margin-top:12px;font-size:11px">model ${j.seg_source||''} · ${j.reg_source||''}</div></div>`;
   $('out').innerHTML=h;
+  if(j.hull&&window.renderVoxels){ const el=document.getElementById('hullview'); if(el) renderVoxels(el,j.hull); }
 }
 init();
 </script>
+<script src="/static/vendor/three.min.js"></script>
+<script src="/static/voxel_viewer.js"></script>
 </body>
 </html>

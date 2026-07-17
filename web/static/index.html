@@ -460,9 +460,17 @@ function render(j){
     for(const m of j.masks) h+=`<img src="${m.thumb}" title="${m.image} · ${m.mask_px}px">`;
     h+='</div>';
   }
+  if(j.hull&&j.hull.centers&&j.hull.centers.length){
+    h+=`<div class="k" style="margin-top:18px;color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.05em">3D reconstruction — the carved volume (drag to rotate)</div>
+        <div id="hullview" style="width:100%;height:280px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;overflow:hidden"></div>
+        <div class="foot">${j.hull.n_total.toLocaleString()} voxels · surface shown</div>`;
+  }
   h+=`<div class="foot" style="margin-top:16px">model: <code>${j.seg_source}</code> · regressor: <code>${j.reg_source}</code></div></div>`;
   out.innerHTML=h;
+  if(j.hull&&window.renderVoxels){ const el=document.getElementById('hullview'); if(el) renderVoxels(el,j.hull); }
 }
 </script>
+<script src="/static/vendor/three.min.js"></script>
+<script src="/static/voxel_viewer.js"></script>
 </body>
 </html>
