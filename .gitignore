@@ -13,3 +13,12 @@ __pycache__/
 *.pth
 *.ckpt
 *.onnx
+# dev HTTPS cert (self-signed, machine-specific) + turntable IP config
+/certs/
+/calib/turntable.json
+# archives: zipped copies of content already tracked in the tree
+/dataset/Dataset from 13-18.zip
+/deck/lumina-labeler.zip
+/demo.zip
+# scratch server logs
+scratch_*.log
