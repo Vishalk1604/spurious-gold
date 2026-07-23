@@ -25,10 +25,11 @@ ARUCO_DICT = cv2.aruco.DICT_4X4_50
 class BoardSpec:
     squares_x: int = 7                 # chessboard squares horizontally
     squares_y: int = 5                 # chessboard squares vertically
-    # MEASURED after printing: the 100 mm ref bar printed as 123 mm (1.23x), so the
-    # nominal 20 mm squares are physically 24.6 mm. This sets the whole metric scale.
-    square_length_mm: float = 24.6     # printed size of one square -- MEASURE after printing
-    marker_length_mm: float = 18.45    # 15 mm nominal x 1.23 (does not affect pose)
+    # MEASURED after printing: the 100 mm ref bar printed as 121 mm (1.21x), so the
+    # nominal 20 mm squares are physically 24.2 mm. This sets the whole metric scale.
+    # (Per-session overrides come from meta.board_bar_mm via web.app._board_spec.)
+    square_length_mm: float = 24.2     # printed size of one square -- MEASURE after printing
+    marker_length_mm: float = 18.15    # 15 mm nominal x 1.21 (does not affect pose)
     dict_id: int = ARUCO_DICT
 
     @property
@@ -147,6 +148,42 @@ def fov_intrinsics(width, height, hfov_deg=65.0):
                   [0, fx, height / 2.0],
                   [0, 0, 1.0]], dtype=np.float64)
     return K, np.zeros((1, 5), dtype=np.float64)
+
+
+def calibrate_focal(spec: BoardSpec, corners_ids, image_size):
+    """Recover the phone's focal length from its own board views -- the object rests on a
+    known planar target, so we don't have to GUESS the FOV (a wrong guess makes the strict
+    visual hull collapse). Solves ONLY the focal (fx=fy, principal point fixed at centre,
+    zero distortion): few params -> stable from the 4-8 shots a capture has.
+
+    corners_ids: iterable of (charuco_corners, charuco_ids). image_size = (w, h).
+    Returns (K, dist, rms) or None if too few views / an implausible focal came out.
+    """
+    board = make_board_cm(spec)
+    objp, imgp = [], []
+    for cc, ci in corners_ids:
+        if ci is None or len(ci) < 6:
+            continue
+        op, ip = board.matchImagePoints(cc, ci)
+        if op is None or len(op) < 6:
+            continue
+        objp.append(op.reshape(-1, 3).astype(np.float32))
+        imgp.append(ip.reshape(-1, 2).astype(np.float32))
+    if len(objp) < 4:
+        return None
+    K0, _ = fov_intrinsics(image_size[0], image_size[1], 65.0)
+    flags = (cv2.CALIB_USE_INTRINSIC_GUESS | cv2.CALIB_FIX_PRINCIPAL_POINT |
+             cv2.CALIB_FIX_ASPECT_RATIO | cv2.CALIB_ZERO_TANGENT_DIST |
+             cv2.CALIB_FIX_K1 | cv2.CALIB_FIX_K2 | cv2.CALIB_FIX_K3)
+    try:
+        rms, K, dist, _, _ = cv2.calibrateCamera(objp, imgp, tuple(image_size),
+                                                 K0.copy(), np.zeros((1, 5)), flags=flags)
+    except cv2.error:
+        return None
+    hfov = float(np.degrees(2 * np.arctan((image_size[0] / 2.0) / K[0, 0])))
+    if not (25.0 <= hfov <= 85.0):          # implausible focal -> reject, caller uses guess
+        return None
+    return K, dist, float(rms)
 
 
 def estimate_pose_cm(spec: BoardSpec, charuco_corners, charuco_ids, K, dist):
