@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lumina — Mask Labeler</title>
+<style>
+  :root{--bg:#0b0c10;--panel:#181a21;--panel2:#1f222b;--line:#2b2f3a;--ink:#e9ecf1;--mut:#98a0b3;
+        --acc:#e8b13a;--ok:#3ec77a;--bad:#ef5b5b;}
+  *{box-sizing:border-box}
+  body{margin:0;font:14px system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+  header{display:flex;align-items:center;gap:14px;padding:10px 14px;border-bottom:1px solid var(--line);
+         position:sticky;top:0;background:var(--bg);z-index:5;flex-wrap:wrap}
+  .brand{font-weight:800}.brand span{color:var(--acc)}
+  .mut{color:var(--mut)}
+  .stage{padding:10px 14px}
+  .viewport{position:relative;overflow:hidden;height:74vh;background:#0e0f13;border:1px solid var(--line);
+            border-radius:8px;touch-action:none;cursor:crosshair}
+  .canvasbox{position:absolute;left:0;top:0;transform-origin:0 0;line-height:0;
+             box-shadow:0 6px 30px rgba(0,0,0,.5)}
+  .canvasbox canvas{display:block;touch-action:none}
+  #maskc{position:absolute;left:0;top:0;opacity:.5}
+  footer{position:sticky;bottom:0;background:var(--panel);border-top:1px solid var(--line);
+         padding:10px 14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  button{padding:9px 13px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);
+         color:var(--ink);font-weight:600;cursor:pointer;font-size:14px}
+  button:hover{border-color:var(--acc)}
+  button.on{background:var(--acc);color:#1a1200;border-color:var(--acc)}
+  button.save{background:var(--ok);color:#062a15;border-color:var(--ok)}
+  input[type=range]{width:120px}
+  .sp{flex:1}
+  .pill{padding:3px 9px;border-radius:999px;background:var(--panel2);border:1px solid var(--line);font-size:12px}
+  .done{color:var(--ok)}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Lumin<span>a</span> · Mask Labeler</div>
+  <span class="pill" id="progress">0 / 0</span>
+  <span class="mut" id="fname">—</span>
+  <div class="sp"></div>
+  <span class="mut" style="font-size:12px">B brush · E erase · [ ] size · <b>scroll = zoom</b> · <b>Space/middle-drag = pan</b> · F fit · Ctrl+Z undo · S save · ←/→ nav</span>
+</header>
+
+<div class="stage">
+  <div class="viewport" id="viewport">
+    <div class="canvasbox" id="box">
+      <canvas id="imgc"></canvas>
+      <canvas id="maskc"></canvas>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <button id="brushBtn" class="on">🖌 Brush</button>
+  <button id="eraseBtn">🧽 Erase</button>
+  <span class="mut">size</span><input id="size" type="range" min="4" max="120" value="34">
+  <button id="panBtn">✋ Pan</button>
+  <button id="zoomOut">−</button>
+  <span class="pill" id="zoomLbl">100%</span>
+  <button id="zoomIn">+</button>
+  <button id="fitBtn">Fit</button>
+  <button id="autoBtn">✨ Auto-gold</button>
+  <button id="clearBtn">Clear</button>
+  <button id="undoBtn">↶ Undo</button>
+  <div class="sp"></div>
+  <button id="prevBtn">← Prev</button>
+  <button id="nextBtn">Next →</button>
+  <button id="saveBtn" class="save">Save ✓</button>
+</footer>
+
+<script>
+const $=id=>document.getElementById(id);
+const imgc=$('imgc'), maskc=$('maskc'), ictx=imgc.getContext('2d'), mctx=maskc.getContext('2d');
+const viewport=$('viewport'), box=$('box');
+const GOLD='rgba(232,177,58,1)';
+let items=[], idx=0, mode='brush', drawing=false, last=null, undoStack=[];
+
+/* ---- zoom & pan (transform on the canvas box; getBoundingClientRect keeps
+        pointer->pixel mapping correct, so brushing stays accurate at any zoom) ---- */
+let zoom=1, panX=0, panY=0, spaceDown=false, panning=false, panStart=null;
+function applyTransform(){
+  box.style.transform=`translate(${panX}px,${panY}px) scale(${zoom})`;
+  $('zoomLbl').textContent=Math.round(zoom*100)+'%';
+}
+function fit(){
+  const vp=viewport.getBoundingClientRect();
+  if(!maskc.width) return;
+  zoom=Math.min(vp.width/maskc.width, vp.height/maskc.height)*0.98;
+  panX=(vp.width-maskc.width*zoom)/2; panY=(vp.height-maskc.height*zoom)/2;
+  applyTransform();
+}
+function zoomAt(cx,cy,factor){                 // keep the point under the cursor fixed
+  const nz=Math.max(0.05, Math.min(30, zoom*factor));
+  panX = cx-(cx-panX)/zoom*nz; panY = cy-(cy-panY)/zoom*nz;
+  zoom=nz; applyTransform();
+}
+viewport.addEventListener('wheel',e=>{
+  e.preventDefault();
+  const vp=viewport.getBoundingClientRect();
+  zoomAt(e.clientX-vp.left, e.clientY-vp.top, e.deltaY<0?1.18:1/1.18);
+},{passive:false});
+function zoomCentre(f){ const vp=viewport.getBoundingClientRect(); zoomAt(vp.width/2, vp.height/2, f); }
+$('zoomIn').onclick=()=>zoomCentre(1.25);
+$('zoomOut').onclick=()=>zoomCentre(1/1.25);
+$('fitBtn').onclick=fit;
+window.addEventListener('resize',fit);
+
+function wantPan(e){ return e.button===1 || spaceDown || mode==='pan'; }
+viewport.addEventListener('pointerdown',e=>{
+  if(!wantPan(e)) return;
+  panning=true; panStart=[e.clientX-panX, e.clientY-panY];
+  viewport.setPointerCapture(e.pointerId); viewport.style.cursor='grabbing'; e.preventDefault();
+});
+viewport.addEventListener('pointermove',e=>{
+  if(!panning) return;
+  panX=e.clientX-panStart[0]; panY=e.clientY-panStart[1]; applyTransform();
+});
+viewport.addEventListener('pointerup',()=>{
+  if(panning){ panning=false; viewport.style.cursor = spaceDown?'grab':(mode==='erase'?'cell':'crosshair'); }
+});
+
+async function loadList(){
+  const d=await (await fetch('/label/list')).json();
+  items=d.items;
+  updateProgress(d.labeled);
+  if(items.length) show(0);
+}
+function updateProgress(labeled){
+  labeled = labeled ?? items.filter(x=>x.has_mask).length;
+  $('progress').innerHTML=`<b>${labeled}</b> / ${items.length} labeled`;
+}
+function curr(){ return items[idx]; }
+
+function show(i){
+  idx=(i+items.length)%items.length; const it=curr();
+  $('fname').textContent=`${it.object} · ${it.image}` + (it.has_mask?' ✓':'');
+  const img=new Image();
+  img.onload=()=>{
+    // Cap the EDIT canvas so 4K photos stay responsive; /label/save upscales the mask
+    // back to the source image's full resolution (nearest-neighbour).
+    const MAXEDIT=1600;
+    const s=Math.min(1, MAXEDIT/Math.max(img.naturalWidth,img.naturalHeight));
+    const w=Math.round(img.naturalWidth*s), h=Math.round(img.naturalHeight*s);
+    imgc.width=maskc.width=w; imgc.height=maskc.height=h;
+    ictx.drawImage(img,0,0,w,h); mctx.clearRect(0,0,w,h);
+    undoStack=[]; fit();
+    if(it.has_mask){                        // load existing mask (grayscale) as gold
+      const stem=it.image.replace(/\.[^.]+$/,'');
+      const mimg=new Image();
+      mimg.onload=()=>paintFrom(mimg,true);
+      mimg.src=`/label/img?object=${encodeURIComponent(it.object)}&image=mask_${encodeURIComponent(stem)}.png&t=${Date.now()}`;
+    }
+  };
+  img.src=`/label/img?object=${encodeURIComponent(it.object)}&image=${encodeURIComponent(it.image)}`;
+}
+
+function paintFrom(img, grayscale){        // draw img onto maskc as gold-where-object
+  const t=document.createElement('canvas'); t.width=maskc.width; t.height=maskc.height;
+  const tx=t.getContext('2d'); tx.drawImage(img,0,0,t.width,t.height);
+  const d=tx.getImageData(0,0,t.width,t.height), a=d.data;
+  for(let p=0;p<a.length;p+=4){
+    const on = grayscale ? (a[p]>127) : (a[p+3]>127);
+    if(on){ a[p]=232;a[p+1]=177;a[p+2]=58;a[p+3]=255; } else { a[p+3]=0; }
+  }
+  mctx.putImageData(d,0,0);
+}
+
+function pushUndo(){ try{ undoStack.push(maskc.toDataURL()); if(undoStack.length>12) undoStack.shift(); }catch(e){} }
+function toNat(e){ const r=maskc.getBoundingClientRect(); return [ (e.clientX-r.left)/r.width*maskc.width, (e.clientY-r.top)/r.height*maskc.height ]; }
+function stroke(a,b){
+  mctx.globalCompositeOperation = mode==='erase' ? 'destination-out' : 'source-over';
+  mctx.strokeStyle=GOLD; mctx.fillStyle=GOLD;
+  mctx.lineWidth=+$('size').value; mctx.lineCap='round'; mctx.lineJoin='round';
+  mctx.beginPath(); mctx.moveTo(a[0],a[1]); mctx.lineTo(b[0],b[1]); mctx.stroke();
+  mctx.beginPath(); mctx.arc(b[0],b[1],mctx.lineWidth/2,0,7); mctx.fill();
+  mctx.globalCompositeOperation='source-over';
+}
+maskc.addEventListener('pointerdown',e=>{ if(wantPan(e))return; drawing=true; pushUndo(); last=toNat(e); stroke(last,last); maskc.setPointerCapture(e.pointerId); });
+maskc.addEventListener('pointermove',e=>{ if(!drawing)return; const n=toNat(e); stroke(last,n); last=n; });
+maskc.addEventListener('pointerup',()=>{ drawing=false; });
+
+$('brushBtn').onclick=()=>setMode('brush');
+$('eraseBtn').onclick=()=>setMode('erase');
+$('panBtn').onclick=()=>setMode(mode==='pan'?'brush':'pan');
+function setMode(m){
+  mode=m;
+  $('brushBtn').classList.toggle('on',m==='brush');
+  $('eraseBtn').classList.toggle('on',m==='erase');
+  $('panBtn').classList.toggle('on',m==='pan');
+  viewport.style.cursor = m==='pan'?'grab':(m==='erase'?'cell':'crosshair');
+}
+$('autoBtn').onclick=async()=>{
+  const it=curr(); pushUndo();
+  const r=await (await fetch(`/label/automask?object=${encodeURIComponent(it.object)}&image=${encodeURIComponent(it.image)}`)).json();
+  if(r.mask){ const im=new Image(); im.onload=()=>paintFrom(im,false); im.src=r.mask; }
+};
+$('clearBtn').onclick=()=>{ pushUndo(); mctx.clearRect(0,0,maskc.width,maskc.height); };
+$('undoBtn').onclick=()=>{ if(!undoStack.length)return; const im=new Image(); im.onload=()=>{ mctx.clearRect(0,0,maskc.width,maskc.height); mctx.drawImage(im,0,0); }; im.src=undoStack.pop(); };
+$('prevBtn').onclick=()=>show(idx-1);
+$('nextBtn').onclick=()=>show(idx+1);
+
+$('saveBtn').onclick=async()=>{
+  const it=curr();
+  const t=document.createElement('canvas'); t.width=maskc.width; t.height=maskc.height;
+  const tx=t.getContext('2d'); tx.fillStyle='#000'; tx.fillRect(0,0,t.width,t.height); tx.drawImage(maskc,0,0);
+  const fd=new FormData(); fd.append('object',it.object); fd.append('image',it.image); fd.append('mask',t.toDataURL('image/png'));
+  $('saveBtn').textContent='Saving…';
+  const r=await (await fetch('/label/save',{method:'POST',body:fd})).json();
+  $('saveBtn').textContent='Save ✓';
+  if(r.ok){ it.has_mask=true; updateProgress(); $('fname').textContent=`${it.object} · ${it.image} ✓ (${r.px.toLocaleString()} px)`;
+            setTimeout(()=>{ if(idx<items.length-1) show(idx+1); },250); }
+  else alert('Save failed: '+(r.error||'?'));
+};
+
+document.addEventListener('keydown',e=>{
+  if(e.code==='Space'&&!spaceDown){ spaceDown=true; viewport.style.cursor='grab'; e.preventDefault(); return; }
+  if(e.target.tagName==='INPUT')return;
+  if(e.key==='+'||e.key==='='){ zoomCentre(1.25); return; }
+  if(e.key==='-'||e.key==='_'){ zoomCentre(1/1.25); return; }
+  if(e.key==='f'){ fit(); return; }
+  if(e.key==='b')setMode('brush'); else if(e.key==='e')setMode('erase');
+  else if(e.key===']')$('size').value=Math.min(120,+$('size').value+6);
+  else if(e.key==='[')$('size').value=Math.max(4,+$('size').value-6);
+  else if(e.key==='ArrowRight')show(idx+1); else if(e.key==='ArrowLeft')show(idx-1);
+  else if((e.ctrlKey||e.metaKey)&&e.key==='z'){ e.preventDefault(); $('undoBtn').click(); }
+  else if(e.key==='s'){ e.preventDefault(); $('saveBtn').click(); }
+});
+document.addEventListener('keyup',e=>{
+  if(e.code==='Space'){ spaceDown=false; if(!panning) viewport.style.cursor = mode==='pan'?'grab':(mode==='erase'?'cell':'crosshair'); }
+});
+loadList();
+</script>
+</body>
+</html>
