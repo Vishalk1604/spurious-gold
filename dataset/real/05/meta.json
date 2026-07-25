@@ -1,0 +1,19 @@
+{
+  "_instructions": "FILL weight_g (net gold, grams), declared_karat (e.g. '22K'), board_bar_mm (measure your printed 100 mm bar once, e.g. 100 or 123). has_stone stays false (all solid gold).",
+  "object": "05",
+  "weight_g": 14.34,
+  "declared_karat": "22K",
+  "board_bar_mm": 121,
+  "has_stone": false,
+  "n_views": 7,
+  "images": [
+    "1784540867755.jpg",
+    "1784540867759.jpg",
+    "1784540867765.jpg",
+    "1784540867770.jpg",
+    "1784540867775.jpg",
+    "1784540867781.jpg",
+    "1784540867785.jpg"
+  ],
+  "notes": ""
+}
