@@ -119,6 +119,54 @@ def shape_descriptors(grid: VoxelGrid, views=None) -> dict:
     return desc
 
 
+def view_geometry(views, center_xy=(0.0, 0.0)) -> dict:
+    """Capture-geometry features for the freehand correction regressor + coverage check.
+    Camera centre C = -R^T t (world/board frame, cm). Returns:
+      max_elev_deg  -- highest camera elevation (90 = straight above; low = no top view)
+      azim_gap_deg  -- largest circular gap between SIDE-view azimuths (elev < 70);
+                       360 if fewer than 2 side views. Big gap = one-sided coverage.
+    """
+    elevs, azims = [], []
+    for v in views:
+        C = -v.R.T @ v.t.reshape(3)
+        dx, dy, dz = C[0] - center_xy[0], C[1] - center_xy[1], C[2]
+        elevs.append(np.degrees(np.arctan2(dz, np.hypot(dx, dy) + 1e-9)))
+        azims.append(np.degrees(np.arctan2(dy, dx)))
+    if not elevs:
+        return {"max_elev_deg": 0.0, "azim_gap_deg": 360.0}
+    side = sorted(a % 360.0 for a, e in zip(azims, elevs) if e < 70.0)
+    if len(side) < 2:
+        gap = 360.0
+    else:
+        gaps = [side[i + 1] - side[i] for i in range(len(side) - 1)]
+        gaps.append(360.0 - side[-1] + side[0])
+        gap = max(gaps)
+    return {"max_elev_deg": float(max(elevs)), "azim_gap_deg": float(gap)}
+
+
+def orient_above(views, center_xy):
+    """Resolve the planar-board pose ambiguity.
+
+    A ChArUco board is planar, so solvePnP has a two-fold (mirror) ambiguity in the
+    board normal. When it returns the flipped solution the recovered cameras sit BELOW
+    the board (camera-centre z < 0) and the object's visual hull lands at z < 0 --
+    outside any z>=0 carving volume, so the strict intersection collapses to nothing.
+
+    If the cameras are below the board we rotate the world 180 deg about the board X
+    axis (F = diag(1,-1,-1), a PROPER rotation, det=+1 -> no mirroring/chirality change)
+    so the cameras and the object resting on the board are at z > 0. The image
+    projections are unchanged. Returns (views, center_xy); both unchanged if upright.
+    """
+    if not views:
+        return views, center_xy
+    Cz = [float((-v.R.T @ v.t.reshape(3))[2]) for v in views]
+    if np.median(Cz) >= 0:
+        return views, center_xy
+    F = np.diag([1.0, -1.0, -1.0])
+    flipped = [View(K=v.K, R=v.R @ F, t=v.t, mask=v.mask) for v in views]
+    return flipped, (center_xy[0], -center_xy[1])
+
+
 def estimate_volume(views, bounds_min, bounds_max, voxel_size: float, allow_miss: int = 0):
     """Convenience: build grid, carve, return (v_hull_cm3, descriptors, grid)."""
     grid = VoxelGrid(bounds_min, bounds_max, voxel_size)
