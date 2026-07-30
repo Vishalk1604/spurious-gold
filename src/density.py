@@ -80,6 +80,32 @@ def assess(weight_g: float, volume_cm3: float, declared_karat: str,
     return Verdict(status, rho, rho_low, rho_high, lo, hi, msg)
 
 
+# density (g/cm^3), high -> low, for reverse look-up
+_KARAT_ORDER = ["24K", "22K", "18K", "14K", "10K"]
+
+
+def nearest_karat(rho: float):
+    """Reverse look-up: which gold karat does a MEASURED density point to?
+
+    Returns (karat|None, label). Used both to name the likely karat when none was declared
+    and to flag a declared-karat mismatch. This is a screening hint, not an assay -- alloy
+    spread + our volume error make it coarse; karat bands are ~10 % apart in density.
+    """
+    if rho > KARAT_DENSITY["24K"][1] + 0.13:            # > ~19.45
+        return None, (f"denser than pure gold ({rho:.1f} g/cm3) - a tungsten or lead core "
+                      f"is possible; conductivity check recommended")
+    if rho < KARAT_DENSITY["10K"][0] - 0.8:             # < ~10.5
+        return None, (f"well below any gold karat ({rho:.1f} g/cm3) - likely gold-plated "
+                      f"base metal or a hollow piece")
+    for k in _KARAT_ORDER:                              # inside a standard band?
+        lo, hi = KARAT_DENSITY[k]
+        if lo <= rho <= hi:
+            return k, f"consistent with {k} gold"
+    mids = {k: sum(KARAT_DENSITY[k]) / 2 for k in _KARAT_ORDER}   # between bands -> nearest
+    k = min(_KARAT_ORDER, key=lambda kk: abs(rho - mids[kk]))
+    return k, f"closest to {k} (falls between standard karat bands, {rho:.1f} g/cm3)"
+
+
 if __name__ == "__main__":
     # Quick sanity demo: a 10 cm^3 item declared 22K.
     for name, w in [("solid 22K", 176.0), ("plated brass", 92.0), ("tungsten core", 192.0)]:
