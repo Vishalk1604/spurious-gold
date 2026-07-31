@@ -25,14 +25,15 @@ import trimesh
 from src.charuco import BoardSpec, fov_intrinsics, make_board_cm
 from src.synth.procedural import random_shape, rest_pose
 from src.synth.silhouette import rasterize_silhouette, lookat_cv
-from src.carving.space_carving import View, estimate_volume
+from src.carving.space_carving import View, estimate_volume, view_geometry
 
 OUT = "E:/Spurious-Gold/dataset/regressor/capture_hull_data.csv"
 ASSETS = "E:/Spurious-Gold/assets"
 SIZE, HFOV = 1024, 62.0
-VOXEL, ALLOW_MISS = 0.04, 0          # strict carving (clean jig views, empties dropped) —
-                                     # gives a much tighter hull (ratio ~1.6 vs ~2.4). Must
-                                     # match run_images_charuco's CAPTURE_ALLOW_MISS.
+VOXEL, ALLOW_MISS = 0.04, 1          # allow_miss=1: tolerate the single worst view per voxel,
+                                     # matching real ~0.92-IoU seg masks (strict AND erodes the
+                                     # hull when one view under-segments). Must match
+                                     # run_images_charuco's CAPTURE_ALLOW_MISS.
 HALF_XY, HEIGHT = 4.0, 5.0           # board-relative bounds, matches run_images_charuco
 
 
@@ -47,19 +48,22 @@ def degrade(mask, rng):
 
 
 def capture_poses(aim, rng):
-    """The app's 6-shot flow on a jig: 1 top-down (always) + a fixed 5-shot ~45 deg ring,
-    with MODEST real-world jitter (a jig, not fully handheld). Occasionally 4 or 6 side
-    shots and a slightly different elevation so the correction stays robust."""
+    """FREEHAND capture (guided walk-around, no jig): a person circles the object taking
+    4-8 shots at varied elevations/distances, usually incl. one high/top shot. Randomized
+    hard so the regressor (with view-geometry features) adapts to whatever it gets."""
     K, _ = fov_intrinsics(SIZE, SIZE, HFOV)
-    layout = [(90.0 - rng.uniform(0, 4), rng.uniform(0, 360))]      # top-down (always)
-    n_side = int(rng.choice([5, 5, 5, 4, 6]))                       # 5 (odd) favoured
-    el0 = rng.uniform(42, 48)
+    layout = []
+    if rng.random() < 0.9:                                    # a high/top-ish shot, usually
+        layout.append((rng.uniform(65, 90), rng.uniform(0, 360)))
+    n_side = int(rng.integers(3, 7))                          # 3-6 side shots
     az0 = rng.uniform(0, 360)
+    arc = rng.uniform(200, 360)                               # sometimes only a partial orbit
     for i in range(n_side):
-        layout.append((el0 + rng.uniform(-3, 3), az0 + i * 360.0 / n_side + rng.uniform(-8, 8)))
+        az = az0 + (i / max(n_side - 1, 1)) * arc + rng.uniform(-15, 15)
+        layout.append((rng.uniform(25, 60), az))
     out = []
     for el, az in layout:
-        r = rng.uniform(26, 30)
+        r = rng.uniform(20, 38)                               # handheld distance varies
         elr, azr = np.radians(el), np.radians(az)
         cam = np.array([aim[0] + r * np.cos(elr) * np.cos(azr),
                         aim[1] + r * np.cos(elr) * np.sin(azr),
@@ -89,6 +93,7 @@ def rows_for_mesh(name, mesh, cxy, rng, n_orient=2):
         bmin = [cxy[0] - HALF_XY, cxy[1] - HALF_XY, 0.0]
         bmax = [cxy[0] + HALF_XY, cxy[1] + HALF_XY, HEIGHT]
         _, desc, _ = estimate_volume(views, bmin, bmax, VOXEL, allow_miss=ALLOW_MISS)
+        desc.update(view_geometry(views, center_xy=(cxy[0], cxy[1])))
         rows.append({"object": name, "v_true_cm3": vtrue, **desc})
     return rows
 

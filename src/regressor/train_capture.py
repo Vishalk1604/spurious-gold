@@ -16,7 +16,11 @@ import os
 import joblib
 import numpy as np
 
-from src.regressor.train import (FEATURES, gbm, TRAIN_MIN_HULL, ABSTAIN_MIN_HULL, UE_WEIGHT)
+from src.regressor.train import (FEATURES as BASE_FEATURES, gbm, TRAIN_MIN_HULL,
+                                 ABSTAIN_MIN_HULL, UE_WEIGHT)
+
+# + capture-geometry features so the correction ADAPTS to freehand view distributions
+FEATURES = BASE_FEATURES + ["max_elev_deg", "azim_gap_deg"]
 
 DATA = "E:/Spurious-Gold/dataset/regressor/capture_hull_data.csv"
 OUT = "E:/Spurious-Gold/runs/regressor/correction_capture.joblib"
@@ -76,7 +80,7 @@ def main():
     model = fit(allrows, w)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     joblib.dump({"model": model, "features": FEATURES, "min_hull": ABSTAIN_MIN_HULL,
-                 "geometry": "phone_capture_6view"}, OUT)
+                 "geometry": "freehand_capture_randomized"}, OUT)
 
     stats = {"n_proc": len(proc), "n_real": len(real), "features": FEATURES}
     # cold start: procedural only -> real assets
