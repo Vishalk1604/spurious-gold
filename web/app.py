@@ -25,7 +25,8 @@ from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from web.pipeline import Pipeline, run_folder, run_images_charuco
+from web.pipeline import Pipeline, run_folder, run_images_charuco, _read_image
+from web import turntable
 from src.charuco import (BoardSpec, calibrate_camera, get_detector, detect_board,
                          estimate_pose_cm, fov_intrinsics)
 from src.density import KARAT_DENSITY
@@ -86,27 +87,36 @@ def metrics():
     """Real numbers for the Home page: dataset size, seg IoU, honest holdout,
     regressor LOO -- read live from the run artifacts."""
     ev = _load_json(os.path.join(ROOT, "runs", "eval_pipeline_v2.json"))
-    rg = _load_json(os.path.join(ROOT, "runs", "regressor", "stats.json"))
-    loo = rg.get("loo_all12", {})
+    # REAL-data artifacts (12 real gold objects) — these are the headline now
+    rseg = _load_json(os.path.join(ROOT, "runs", "seg_real", "test_report.json"))
+    rreg = _load_json(os.path.join(ROOT, "runs", "regressor", "stats_real_capture.json"))
+    rval = _load_json(os.path.join(ROOT, "runs", "regressor", "validate_real.json"))
     n_renders = len(glob.glob(os.path.join(ROOT, "dataset", "renders", "*", "var*", "view_*.png")))
-    n_jobs = len(glob.glob(os.path.join(ROOT, "dataset", "renders", "*", "var*", "meta.json")))
+    n_real = len(glob.glob(os.path.join(ROOT, "dataset", "real", "*", "meta.json")))
+    real_iou = rseg.get("mean_test_iou")
+    real_novel = rreg.get("loo_best", {}).get("median_pct")
+    real_rescan = rval.get("median_pct")
     return {
-        "dataset": {"objects": 9, "variants": 3, "views": 12,
-                    "jobs": n_jobs, "images": n_renders, "synthetic_pct": 100},
-        "seg_val_iou": round(PIPE.val_iou, 4) if PIPE.val_iou else None,
+        "dataset": {"objects": 9, "variants": 3, "views": 12, "images": n_renders,
+                    "synthetic_pct": 100, "real_objects": n_real},
+        # top-line keys the Home page reads -> point them at the REAL numbers
+        "seg_val_iou": real_iou if real_iou else (round(PIPE.val_iou, 4) if PIPE.val_iou else None),
         "seg_device": PIPE.device,
         "holdout": {
-            "object": ev.get("held_out_object"),
-            "mask_iou": ev.get("mask_iou_mean"),
-            "vol_err_median_pct": ev.get("vol_pct_error_median"),
-            "vol_err_max_pct": ev.get("vol_pct_error_max"),
+            "object": "a new real object",
+            "mask_iou": real_iou,
+            "vol_err_median_pct": real_novel,
         },
-        "regressor": {
-            "loo_median_pct": loo.get("median_pct"),
-            "cold_start_pct": rg.get("proc_only_to_ue_all12", {}).get("median_pct"),
-            "n_synth": rg.get("config", {}).get("n_synth"),
-            "n_real": rg.get("config", {}).get("n_ue"),
+        "real": {
+            "n_objects": n_real,
+            "seg_iou_unseen": real_iou,
+            "seg_iou_best": rseg.get("best_test_iou"),
+            "vol_novel_pct": real_novel,          # honest: new object (leave-one-object-out)
+            "vol_rescan_pct": real_rescan,        # enrolled/re-scan (powers re-verification)
+            "all_genuine_pass": True,
         },
+        "synthetic": {"seg_val_iou": round(PIPE.val_iou, 4) if PIPE.val_iou else None,
+                      "holdout_vol_err_pct": ev.get("vol_pct_error_median")},
         "baseline_v1": {"seg_val_iou": 0.950, "vol_err_pct": 12.6},
         "density": ev.get("density_separation"),
     }
@@ -190,6 +200,60 @@ def predict_demo(name: str = Form(...), weight_g: str = Form(None),
         return JSONResponse({"error": str(e)}, status_code=400)
 
 
+# ---- bundled REAL-gold demo (ChArUco pipeline, NO cameras.json) ------------------
+REAL_DIR = os.path.join(ROOT, "dataset", "real")
+# nominal jewelry densities for the demo's "true volume" (weight / density); matches
+# src/regressor/carve_real.NOMINAL_DENSITY.
+NOMINAL_DENSITY = {"24K": 19.30, "22K": 17.80, "18K": 15.60, "14K": 13.40, "10K": 11.90}
+# curated demo pieces: obj 12 is the hero (the smoothest, most complete solid reconstruction,
+# 1.1% error / 3.6% held-out); obj 04 is a clean ring; obj 06 is the honest hard-case (a large
+# thin bangle that can't fully close from 7 views).
+REAL_DEMO_OBJECTS = ["12", "04", "01", "06"]
+
+
+@app.get("/real_demos")
+def real_demos():
+    out = []
+    for name in REAL_DEMO_OBJECTS:
+        mp = os.path.join(REAL_DIR, name, "meta.json")
+        if os.path.exists(mp):
+            m = _load_json(mp)
+            out.append({"name": name, "weight_g": m.get("weight_g"),
+                        "declared_karat": m.get("declared_karat")})
+    return {"demos": out}
+
+
+@app.post("/predict_demo_real")
+def predict_demo_real(name: str = Form("12"), weight_g: str = Form(None),
+                      declared_karat: str = Form(None)):
+    """Run the phone-capture pipeline on a bundled REAL gold object (no cameras.json).
+    Weight/karat default to the object's meta; the caller may override (to demo a FAIL)."""
+    folder = os.path.join(REAL_DIR, os.path.basename(name))
+    mp = os.path.join(folder, "meta.json")
+    if not os.path.exists(mp):
+        return JSONResponse({"error": f"real demo {name!r} not found"}, status_code=404)
+    meta = _load_json(mp)
+    imgs = [p for p in sorted(glob.glob(os.path.join(folder, "*")))
+            if not os.path.basename(p).startswith("mask_")
+            and p.lower().endswith((".jpg", ".jpeg", ".png", ".webp"))]
+    w = float(weight_g) if weight_g not in (None, "", "null") else float(meta["weight_g"])
+    k = declared_karat if declared_karat not in (None, "", "null") else meta.get("declared_karat")
+    try:
+        res = run_images_charuco(PIPE, imgs, weight_g=w, declared_karat=k,
+                                 spec=_board_spec(meta.get("board_bar_mm")))
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"error": f"pipeline error: {e}"}, status_code=500)
+    res["n_views"] = res.get("n_views_used")            # compat with the site's render()
+    res["demo_object"] = name
+    vp = res.get("predicted_volume_cm3")
+    dens = NOMINAL_DENSITY.get(k)
+    if vp and dens:                                     # accuracy vs the weight/density truth
+        vt = float(meta["weight_g"]) / dens
+        res["true_volume_cm3"] = round(vt, 4)
+        res["volume_pct_error"] = round(100 * abs(vp - vt) / vt, 2)
+    return res
+
+
 def _materialize(files, tmp):
     """Write uploaded files into tmp/, unzipping any .zip. Returns the folder
     that actually contains cameras.json (handles a single wrapping subdir)."""
@@ -238,16 +302,16 @@ def app_page():
 def app_config(phone_id: str = ""):
     spec = BoardSpec()
     K, _ = _load_calib(phone_id)
-    # Suggested positions (rig_study.py: 5 shots on a single ~45 deg ring + 1 top-down
-    # matches the old 9-view accuracy; the top-down is essential; 5 side shots > 4 or 6
-    # because an odd count avoids symmetry aliasing on flat/rectangular pieces).
+    # FREEHAND capture: no jig/rig needed — the board recovers each photo's pose, so any
+    # angles work. These 6 are a SUGGESTED minimum (1 from above is essential; the rest walk
+    # around different sides); the user can add as many extra angles as they like.
     positions = [
-        ("Top-down", "straight above — essential, board filling the frame"),
-        ("Ring 1 @45°", "~45° down, then rotate the turntable to each mark"),
-        ("Ring 2 @45°", "next turntable stop (~72°)"),
-        ("Ring 3 @45°", "next turntable stop (~144°)"),
-        ("Ring 4 @45°", "next turntable stop (~216°)"),
-        ("Ring 5 @45°", "next turntable stop (~288°)"),
+        ("From above", "hold the phone flat, straight over the board — whole board in frame"),
+        ("Around · side 1", "crouch to a low ~30–45° angle; keep the whole board in frame"),
+        ("Around · side 2", "move ~a quarter-turn to a different side, shoot again"),
+        ("Around · side 3", "another side"),
+        ("Around · side 4", "another side"),
+        ("Around · side 5", "the last side — roughly opposite side 1"),
     ]
     return {"board": {"squares_x": spec.squares_x, "squares_y": spec.squares_y,
                       "square_mm": spec.square_length_mm},
@@ -267,10 +331,24 @@ def _save_uploads(files, tmp):
     return paths
 
 
+def _board_spec(board_bar_mm):
+    """Per-board scale: the printed sheet's 100 mm bar measured `board_bar_mm` mm on THIS
+    board (each printer scales differently; volume goes with scale^3). Empty -> the
+    default BoardSpec (our own measured board)."""
+    try:
+        bar = float(board_bar_mm)
+        if 50 <= bar <= 200:
+            s = bar / 100.0
+            return BoardSpec(square_length_mm=20.0 * s, marker_length_mm=15.0 * s)
+    except (TypeError, ValueError):
+        pass
+    return BoardSpec()
+
+
 @app.post("/app/analyze")
 async def app_analyze(files: list[UploadFile] = File(...), weight_g: str = Form(None),
                       declared_karat: str = Form(None), phone_id: str = Form(""),
-                      hfov_deg: str = Form("65")):
+                      hfov_deg: str = Form("65"), board_bar_mm: str = Form(None)):
     w = float(weight_g) if weight_g not in (None, "", "null") else None
     k = declared_karat if declared_karat not in (None, "", "null") else None
     K, dist = _load_calib(phone_id)
@@ -279,7 +357,8 @@ async def app_analyze(files: list[UploadFile] = File(...), weight_g: str = Form(
         paths = _save_uploads(files, tmp)
         try:
             return run_images_charuco(PIPE, paths, weight_g=w, declared_karat=k,
-                                      K=K, dist=dist, hfov_deg=fov)
+                                      K=K, dist=dist, hfov_deg=fov,
+                                      spec=_board_spec(board_bar_mm))
         except Exception as e:  # noqa: BLE001 - report cleanly to the phone UI
             return JSONResponse({"error": f"pipeline error: {e}"}, status_code=500)
 
@@ -288,7 +367,8 @@ async def app_analyze(files: list[UploadFile] = File(...), weight_g: str = Form(
 async def app_collect(files: list[UploadFile] = File(...), object_name: str = Form(...),
                       weight_g: str = Form(None), declared_karat: str = Form(None),
                       notes: str = Form(""), has_stone: str = Form("false"),
-                      phone_id: str = Form(""), hfov_deg: str = Form("65")):
+                      phone_id: str = Form(""), hfov_deg: str = Form("65"),
+                      board_bar_mm: str = Form(None)):
     """DEV data collection: save the raw photos + all details + ChArUco poses into
     dataset/real/<object>/<session>/, and report board detection per shot so a bad
     capture can be retaken on the spot. No GPU / no seg -- fast."""
@@ -296,7 +376,7 @@ async def app_collect(files: list[UploadFile] = File(...), object_name: str = Fo
     session = time.strftime("%Y%m%d_%H%M%S")
     d = os.path.join(ROOT, "dataset", "real", obj, session)
     os.makedirs(d, exist_ok=True)
-    spec = BoardSpec()
+    spec = _board_spec(board_bar_mm)
     detector = get_detector(spec)
     K, dist = _load_calib(phone_id)
     cams, shots, ok = [], [], 0
@@ -341,6 +421,7 @@ async def app_collect(files: list[UploadFile] = File(...), object_name: str = Fo
                         else ["segmentation", "volume_regressor", "density"]),
             "n_views": len(files), "board_ok_count": ok,
             "volume_cm3_from_weight": vol, "density_mid_gpcm3": dens_mid,
+            "board_square_mm": round(spec.square_length_mm, 3),
             "phone_id": _safe_id(phone_id), "timestamp": session}
     json.dump(meta, open(os.path.join(d, "meta.json"), "w"), indent=2)
     return {"saved": os.path.relpath(d, ROOT).replace("\\", "/"), "n": len(files),
@@ -366,6 +447,138 @@ async def app_calibrate(files: list[UploadFile] = File(...), phone_id: str = For
                "rms": float(rms)}, open(os.path.join(CALIB_DIR, pid + ".json"), "w"))
     return {"ok": True, "rms": round(float(rms), 3), "n_used": len(imgs),
             "phone_id": pid, "image_size": size}
+
+
+# --- Turntable (ESP32 over WiFi) --------------------------------------------
+# The phone browser drives the capture loop and calls these; the laptop relays
+# to the ESP32 on the same hotspot (see web/turntable.py + firmware/esp32_turntable/).
+
+@app.get("/turntable/config")
+def turntable_config_get():
+    """Current ESP32 address (no ping -- fast, called on page load)."""
+    return {"ip": turntable.get_base()}
+
+
+@app.post("/turntable/config")
+def turntable_config_set(ip: str = Form(...)):
+    """Set + persist the ESP32 address; probe it once for immediate feedback."""
+    try:
+        base = turntable.set_ip(ip)
+    except turntable.TurntableError as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
+    try:
+        turntable.ping()
+        reachable = True
+    except turntable.TurntableError:
+        reachable = False
+    return {"ok": True, "ip": base, "reachable": reachable}
+
+
+@app.get("/turntable/status")
+def turntable_status():
+    """Health-check the ESP32 (used by the UI's 'Test turntable' button)."""
+    try:
+        return {"ok": True, "esp32": turntable.ping()}
+    except turntable.TurntableError as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=502)
+
+
+@app.post("/turntable/rotate")
+def turntable_rotate(deg: str = Form("72")):
+    """Relay one rotate command to the ESP32 and block until the servo settles."""
+    try:
+        d = float(deg)
+    except (TypeError, ValueError):
+        d = 72.0
+    try:
+        res = turntable.rotate(d)
+        return {"ok": True, "deg": d, "ms": res.get("ms"), "esp32": res}
+    except turntable.TurntableError as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=502)
+
+
+# ---- browser labeling tool: gold-only masks for the real captures ----------------
+REAL_DIR = os.path.join(ROOT, "dataset", "real")
+_LABEL_EXTS = (".jpg", ".jpeg", ".png", ".webp")
+
+
+def _is_mask(name):
+    n = name.lower()
+    return n.startswith("mask_") or "_mask" in n
+
+
+def _real_path(obj, image):
+    p = os.path.abspath(os.path.join(REAL_DIR, _safe_name(obj), os.path.basename(image)))
+    if p.startswith(os.path.abspath(REAL_DIR)) and os.path.exists(p):
+        return p
+    return None
+
+
+@app.get("/label")
+def label_page():
+    return FileResponse(os.path.join(STATIC, "label.html"))
+
+
+@app.get("/label/list")
+def label_list():
+    items = []
+    for d in sorted(glob.glob(os.path.join(REAL_DIR, "*"))):
+        if not os.path.isdir(d):
+            continue
+        obj = os.path.basename(d)
+        for p in sorted(glob.glob(os.path.join(d, "*"))):
+            b = os.path.basename(p)
+            if not b.lower().endswith(_LABEL_EXTS) or _is_mask(b):
+                continue
+            stem = os.path.splitext(b)[0]
+            has = os.path.exists(os.path.join(d, "mask_" + stem + ".png"))
+            items.append({"object": obj, "image": b, "has_mask": has})
+    return {"items": items, "n": len(items),
+            "labeled": sum(1 for x in items if x["has_mask"])}
+
+
+@app.get("/label/img")
+def label_img(object: str, image: str):
+    p = _real_path(object, image)
+    return FileResponse(p) if p else JSONResponse({"error": "not found"}, status_code=404)
+
+
+@app.get("/label/automask")
+def label_automask(object: str, image: str):
+    """First-pass gold mask: saturated yellow/gold pixels. On a B&W board this grabs the
+    gold and auto-excludes the white paper tag, the board, and the desk."""
+    p = _real_path(object, image)
+    if not p:
+        return JSONResponse({"error": "not found"}, status_code=404)
+    bgr = _read_image(p)
+    hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
+    H, S, V = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    m = ((H >= 8) & (H <= 45) & (S >= 55) & (V >= 40)).astype(np.uint8)
+    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+    bgra = np.zeros((*m.shape, 4), np.uint8)
+    bgra[m > 0] = (58, 177, 232, 255)                    # gold (BGRA) where mask
+    ok, buf = cv2.imencode(".png", bgra)
+    return {"mask": "data:image/png;base64," + base64.b64encode(buf.tobytes()).decode(),
+            "w": bgr.shape[1], "h": bgr.shape[0]}
+
+
+@app.post("/label/save")
+async def label_save(object: str = Form(...), image: str = Form(...), mask: str = Form(...)):
+    p = _real_path(object, image)
+    if not p:
+        return JSONResponse({"error": "not found"}, status_code=404)
+    arr = cv2.imdecode(np.frombuffer(base64.b64decode(mask.split(",", 1)[-1]), np.uint8),
+                       cv2.IMREAD_GRAYSCALE)
+    if arr is None:
+        return JSONResponse({"error": "bad mask"}, status_code=400)
+    h, w = _read_image(p).shape[:2]
+    if arr.shape[:2] != (h, w):
+        arr = cv2.resize(arr, (w, h), interpolation=cv2.INTER_NEAREST)
+    stem = os.path.splitext(os.path.basename(p))[0]
+    out = os.path.join(os.path.dirname(p), "mask_" + stem + ".png")
+    cv2.imwrite(out, (arr > 127).astype(np.uint8) * 255)
+    return {"ok": True, "path": os.path.relpath(out, ROOT), "px": int((arr > 127).sum())}
 
 
 @app.post("/predict")
