@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <meta name="theme-color" content="#0b0c10">
-<title>Lumina — Field Capture</title>
+<title>Lumina — Gold Authentication</title>
 <style>
   :root{--bg:#0b0c10;--panel:#181a21;--panel2:#1f222b;--line:#2b2f3a;--ink:#e9ecf1;
         --mut:#98a0b3;--acc:#e8b13a;--accd:#c8952a;--ok:#3ec77a;--warn:#f2b53b;--bad:#ef5b5b;--caveat:#4aa3ff;}
@@ -22,16 +22,11 @@
         border-radius:10px;color:var(--ink);font:inherit}
   .row{display:flex;gap:10px}.row>*{flex:1}
   .muted{color:var(--mut);font-size:13px;line-height:1.45}
-  .shots{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:4px}
-  .shot{position:relative;background:var(--panel2);border:1px solid var(--line);border-radius:12px;
-        overflow:hidden;aspect-ratio:4/3;display:flex;align-items:center;justify-content:center;text-align:center}
-  .shot img{width:100%;height:100%;object-fit:cover}
-  .shot .ph{padding:8px}
-  .shot .lbl{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.62);font-size:11px;padding:4px 6px}
-  .shot .num{position:absolute;top:6px;left:6px;background:var(--acc);color:#1a1200;font-weight:800;
-        font-size:11px;border-radius:6px;padding:1px 6px}
-  .shot.done{border-color:var(--ok)}
-  .shot input{position:absolute;inset:0;opacity:0}
+  .drop{position:relative;background:var(--panel2);border:1.5px dashed var(--line);border-radius:12px;
+        padding:20px 12px;text-align:center;cursor:pointer}
+  .drop:hover{border-color:var(--acc)}
+  .drop input{position:absolute;inset:0;opacity:0;cursor:pointer}
+  .drop .big-plus{font-size:26px}
   button{width:100%;padding:14px;border:0;border-radius:12px;background:var(--acc);color:#1a1200;
         font-weight:800;font-size:16px;cursor:pointer;margin-top:12px}
   button:disabled{opacity:.45}
@@ -42,6 +37,9 @@
   .SUSPICIOUS{background:rgba(242,181,59,.16);color:var(--warn)}
   .FAIL{background:rgba(239,91,91,.16);color:var(--bad)}
   .LOW{background:rgba(242,181,59,.16);color:var(--warn)}
+  .PASS{background:var(--ok);color:#06230f}
+  .INFO{background:rgba(74,163,255,.16);color:var(--caveat)}
+  .kmis{color:var(--warn);font-weight:700;margin-top:6px;font-size:13.5px}
   .big{font-size:30px;font-weight:800}.u{font-size:15px;color:var(--mut)}
   .diag{font-size:13px;padding:7px 0;border-top:1px solid var(--line);display:flex;gap:8px}
   .dot{width:9px;height:9px;border-radius:50%;margin-top:6px;flex:none}
@@ -49,43 +47,50 @@
   details summary{cursor:pointer;color:var(--acc);font-size:14px;font-weight:600}
   code{background:var(--panel2);padding:1px 6px;border-radius:5px;font-size:12px}
   a{color:var(--acc)}
+  ol.steps{margin:8px 0 0;padding-left:22px;font-size:14px}
+  ol.steps li{margin:5px 0}
+  ol.steps b{color:var(--acc)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;margin-top:12px}
+  .grid .ph{position:relative;border-radius:10px;overflow:hidden;border:1px solid var(--line);aspect-ratio:4/3}
+  .grid .ph img{width:100%;height:100%;object-fit:cover}
+  .grid .ph .x{position:absolute;top:1px;right:4px;color:#fff;font-size:17px;font-weight:800;cursor:pointer;
+        text-shadow:0 0 4px #000,0 0 4px #000}
+  .cov{margin-top:12px;padding:9px 11px;border-radius:10px;font-size:13.5px;line-height:1.4}
+  .cov.good{background:rgba(62,199,122,.13);color:var(--ok)}
+  .cov.warn{background:rgba(242,181,59,.13);color:var(--warn)}
+  .lens{font-size:12px;color:var(--mut);margin-top:6px}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
     <div class="brand">Lumin<span>a</span></div>
-    <div class="tag">Field Capture · Gold Authentication</div>
+    <div class="tag">Gold Authentication</div>
   </header>
 
   <div class="card">
-    <div class="muted">Print the <b>ChArUco board</b>, place the item at its <b>centre</b>, keep the whole board in frame, and shoot each position below. <span id="calibnote"></span></div>
+    <h2>How to scan</h2>
+    <ol class="steps">
+      <li>Print the <b>ChArUco board</b>; put the gold item at its <b>centre</b>.</li>
+      <li><b>5–8 photos</b>: one from <b>straight above</b> + several from <b>around</b> the object at a low angle, a different side each time.</li>
+      <li>Keep the <b>whole board in every frame</b>. Any angles work — <b>more sides = better</b>.</li>
+      <li><b>Upload them</b> (from your gallery or shoot now), enter <b>weight + karat</b>, tap <b>Analyze</b>.</li>
+    </ol>
+    <div class="muted" style="font-size:12.5px;margin-top:8px">No jig or fixed rig needed — the board tells us each photo's angle automatically. <span id="calibnote"></span></div>
+    <label style="margin-top:12px">Your board's 100&nbsp;mm bar measures (mm)</label>
+    <input id="boardbar" type="number" inputmode="decimal" step="0.5" placeholder="measure the printed bar, e.g. 121">
+    <div class="muted" style="font-size:12px;margin-top:6px">Every printer scales differently — this one number sets the real-world scale. Leave blank only on the team's own board (121&nbsp;mm).</div>
   </div>
 
   <div class="card">
-    <label style="display:flex;align-items:center;gap:10px;text-transform:none;font-size:15px;margin:0">
-      <input type="checkbox" id="collectToggle" style="width:auto;transform:scale(1.3)">
-      <b>🔧 Collect mode</b> <span class="muted" style="font-size:12px">— save photos + details for training</span>
+    <h2>Photos <span id="count" class="muted" style="text-transform:none;letter-spacing:0"></span></h2>
+    <label class="drop">
+      <div class="big-plus">🖼️ ＋</div>
+      <div style="font-weight:700;margin-top:2px">Upload photos</div>
+      <div class="muted" style="font-size:12.5px">Pick several from your gallery (or take new ones)</div>
+      <input id="photos" type="file" accept="image/*" multiple>
     </label>
-    <div id="collectFields" style="display:none;margin-top:12px">
-      <label>Object ID / name (required)</label>
-      <input id="objid" placeholder="e.g. ring_01">
-      <label style="margin-top:10px">Notes</label>
-      <input id="notes" placeholder="hallmark text, colour, shape…">
-      <label style="display:flex;align-items:center;gap:6px;text-transform:none;margin-top:12px">
-        <input type="checkbox" id="stone" style="width:auto"> has stone(s)</label>
-      <div class="muted" style="font-size:12px;margin-top:8px">Saves to <code>dataset/real/&lt;object&gt;/</code>. Take all 6 angles; weight+karat below give the volume label.</div>
-    </div>
-  </div>
-
-  <div class="card">
-    <h2>Capture <span id="count" class="muted" style="text-transform:none;letter-spacing:0"></span></h2>
-    <div class="shots" id="shots"></div>
-    <label style="margin-top:12px">Extra shots (more angles = better)</label>
-    <div class="shot" style="aspect-ratio:auto;height:52px;border-radius:10px">
-      <span class="ph muted">+ add extra shot</span>
-      <input id="extra" type="file" accept="image/*" capture="environment">
-    </div>
+    <div class="grid" id="grid"></div>
   </div>
 
   <div class="card">
@@ -103,14 +108,31 @@
 
   <div class="card">
     <details>
-      <summary>Calibrate this phone (optional, improves accuracy)</summary>
-      <p class="muted" style="margin-top:8px">Take 12–15 photos of the board alone from many angles/distances, then add them all here once.</p>
-      <div class="shot" style="aspect-ratio:auto;height:52px;border-radius:10px">
-        <span id="calcount" class="ph muted">+ add board photos</span>
-        <input id="calfiles" type="file" accept="image/*" multiple>
+      <summary>Options — calibrate phone · collect data</summary>
+      <div style="margin-top:12px">
+        <label style="display:flex;align-items:center;gap:10px;text-transform:none;font-size:14px;margin:0">
+          <input type="checkbox" id="collectToggle" style="width:auto;transform:scale(1.3)">
+          <b>🔧 Collect mode</b> <span class="muted" style="font-size:12px">— save photos + details as training data</span>
+        </label>
+        <div id="collectFields" style="display:none;margin-top:12px">
+          <label>Object ID / name (required)</label>
+          <input id="objid" placeholder="e.g. ring_01">
+          <label style="margin-top:10px">Notes</label>
+          <input id="notes" placeholder="hallmark text, colour, shape…">
+          <label style="display:flex;align-items:center;gap:6px;text-transform:none;margin-top:12px">
+            <input type="checkbox" id="stone" style="width:auto"> has stone(s)</label>
+          <div class="muted" style="font-size:12px;margin-top:8px">Saves to <code>dataset/real/&lt;object&gt;/</code>; weight+karat give the volume label.</div>
+        </div>
       </div>
-      <button id="calbtn" class="sec" disabled>Calibrate</button>
-      <div id="calout" class="muted" style="margin-top:8px"></div>
+      <div style="margin-top:16px;border-top:1px solid var(--line);padding-top:12px">
+        <p class="muted" style="margin:0 0 8px">Calibrate this phone (optional, improves accuracy): add 12–15 photos of the board alone from many angles.</p>
+        <label class="drop" style="padding:12px">
+          <span id="calcount" style="font-weight:600">＋ add board photos</span>
+          <input id="calfiles" type="file" accept="image/*" multiple>
+        </label>
+        <button id="calbtn" class="sec" disabled>Calibrate</button>
+        <div id="calout" class="muted" style="margin-top:8px"></div>
+      </div>
     </details>
   </div>
 
@@ -122,53 +144,46 @@ const $=id=>document.getElementById(id);
 $('host').textContent=location.host;
 let PHONE=localStorage.getItem('lumina_phone')||('phone-'+Math.random().toString(36).slice(2,8));
 localStorage.setItem('lumina_phone',PHONE);
-let POSITIONS=[], shots={}, extras=[], calFiles=[], COLLECT=false;
-window.addEventListener('DOMContentLoaded',()=>{
+let photos=[], calFiles=[], COLLECT=false;
+
+document.addEventListener('DOMContentLoaded',()=>{
+  const bb=$('boardbar');
+  if(bb){ bb.value=localStorage.getItem('lumina_boardbar')||'';
+          bb.onchange=()=>localStorage.setItem('lumina_boardbar',bb.value); }
   $('collectToggle').onchange=e=>{ COLLECT=e.target.checked;
     $('collectFields').style.display=COLLECT?'block':'none';
     $('go').textContent=COLLECT?'Check & Save':'Analyze';
-    document.querySelector('header .tag').textContent=COLLECT?'DEV · Data Collection':'Field Capture · Gold Authentication';
+    document.querySelector('header .tag').textContent=COLLECT?'DEV · Data Collection':'Gold Authentication';
     updateCount(); };
 });
 
 async function init(){
-  let cfg={positions:[],calibrated:false,board:{squares_x:7,squares_y:5,square_mm:20}};
+  let cfg={calibrated:false};
   try{ cfg=await (await fetch('/app/config?phone_id='+PHONE)).json(); }catch(e){}
-  POSITIONS=cfg.positions;
   $('calibnote').innerHTML = cfg.calibrated
     ? 'This phone is <b style="color:var(--ok)">calibrated</b>.'
-    : 'Uncalibrated — results use an estimated lens; calibrate below for best accuracy.';
-  const g=$('shots'); g.innerHTML='';
-  POSITIONS.forEach((p,i)=>{
-    const d=document.createElement('label'); d.className='shot'; d.id='shot'+i;
-    d.innerHTML=`<span class="num">${i+1}</span><span class="ph muted">${p.label}<br><span style="font-size:11px">${p.hint}</span></span>
-      <input type="file" accept="image/*" capture="environment">`;
-    d.querySelector('input').onchange=e=>setShot(i,p.label,e.target.files[0]);
-    g.appendChild(d);
-  });
-  updateCount();
+    : 'Uncalibrated — the board still recovers the lens automatically; calibrate in Options for a touch more accuracy.';
 }
-function setShot(i,label,file){
-  if(!file) return;
-  shots[i]={label,file};
-  const d=$('shot'+i); d.classList.add('done');
-  d.innerHTML=`<span class="num">${i+1}</span><img src="${URL.createObjectURL(file)}">
-    <span class="lbl">${label} ✓ · tap to retake</span>
-    <input type="file" accept="image/*" capture="environment">`;
-  d.querySelector('input').onchange=e=>setShot(i,label,e.target.files[0]);
-  updateCount();
+
+// ---- photo list (gallery upload or camera) ----------------------------------
+$('photos').onchange=e=>{ for(const f of e.target.files) photos.push(f); e.target.value=''; renderGrid(); updateCount(); };
+function renderGrid(){
+  const g=$('grid'); if(!g) return; g.innerHTML='';
+  photos.forEach((f,i)=>{ const d=document.createElement('div'); d.className='ph';
+    d.innerHTML=`<img src="${URL.createObjectURL(f)}"><span class="x" title="remove">×</span>`;
+    d.querySelector('.x').onclick=()=>{ photos.splice(i,1); renderGrid(); updateCount(); };
+    g.appendChild(d); });
 }
-$('extra').onchange=e=>{ if(e.target.files[0]){extras.push(e.target.files[0]); e.target.value=''; updateCount();} };
 function updateCount(){
-  const n=Object.keys(shots).length+extras.length;
-  $('count').textContent=`(${n} shot${n==1?'':'s'})`;
+  const n=photos.length, need=Math.max(0,4-n);
+  $('count').textContent = n===0 ? '' : (need ? `· ${n}, add ${need} more` : `· ${n} photos ✓`);
   $('go').disabled = n<3 || (COLLECT && !($('objid').value||'').trim());
 }
 $('calfiles').onchange=e=>{ calFiles=[...e.target.files]; $('calcount').textContent=`${calFiles.length} board photos selected`;
   $('calbtn').disabled=calFiles.length<3; };
 
-// Re-encode any captured photo to a downscaled JPEG in the browser, so the server
-// always gets a decodable file (fixes iPhone/HEIF "unreadable") and uploads are small.
+// Re-encode any photo to a downscaled JPEG in-browser: fixes iPhone/HEIF "unreadable"
+// and keeps uploads small. Undecodable formats fall back to the raw file.
 async function toJpeg(file,max=1600){
   try{
     const url=URL.createObjectURL(file);
@@ -177,7 +192,7 @@ async function toJpeg(file,max=1600){
     const c=document.createElement('canvas'); c.width=Math.max(1,Math.round(img.width*s)); c.height=Math.max(1,Math.round((img.height||1)*s));
     c.getContext('2d').drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(url);
     return (await new Promise(res=>c.toBlob(res,'image/jpeg',0.9)))||file;
-  }catch(e){ return file; }   // undecodable in-browser (e.g. HEIC on Android) -> send raw
+  }catch(e){ return file; }
 }
 
 $('calbtn').onclick=async()=>{
@@ -196,12 +211,11 @@ $('go').onclick=async()=>{
   $('go').disabled=true; $('go').textContent='Preparing…'; $('out').innerHTML='';
   const fd=new FormData();
   fd.append('phone_id',PHONE);
+  const bb=$('boardbar').value; if(bb) fd.append('board_bar_mm',bb);
   const w=$('weight').value, k=$('karat').value;
   if(w) fd.append('weight_g',w); if(k) fd.append('declared_karat',k);
-  // collect mode keeps higher resolution for labeling/training
-  const maxdim = COLLECT ? 2200 : 1600;
-  for(const [i,s] of Object.entries(shots)) fd.append('files', await toJpeg(s.file,maxdim), `${i}_${s.label.replace(/\s/g,'')}.jpg`);
-  for(let j=0;j<extras.length;j++) fd.append('files', await toJpeg(extras[j],maxdim), `extra${j}.jpg`);
+  const maxdim = COLLECT ? 2200 : 1600;   // collect keeps higher res for labeling/training
+  for(let i=0;i<photos.length;i++) fd.append('files', await toJpeg(photos[i],maxdim), `img_${i}.jpg`);
   try{
     if(COLLECT){
       fd.append('object_name', $('objid').value.trim());
@@ -230,16 +244,15 @@ function renderCollect(r){
       board detected in <b>${r.board_ok}/${r.n}</b> shots${r.volume_from_weight?` · volume label ${r.volume_from_weight} cm³`:''}${r.weight_g?` · ${r.weight_g} g`:''}${r.karat?` · ${r.karat}`:''}</div>`;
   if(!okAll){
     h+=`<div class="muted" style="margin-top:8px;color:var(--warn)">⚠ Retake these before moving on (whole board in frame, in focus):</div>`;
-    (r.shots||[]).forEach((s,i)=>{ if(!s.board_ok) h+=`<div class="diag"><span class="dot no"></span><div>${s.image} — ${s.reason} (corners ${s.corners})</div></div>`; });
+    (r.shots||[]).forEach((s)=>{ if(!s.board_ok) h+=`<div class="diag"><span class="dot no"></span><div>${s.image} — ${s.reason} (corners ${s.corners})</div></div>`; });
   } else {
-    h+=`<div class="muted" style="margin-top:8px;color:var(--ok)">All shots good. Object saved — advancing to the next.</div>`;
+    h+=`<div class="muted" style="margin-top:8px;color:var(--ok)">All shots good. Object saved — ready for the next.</div>`;
   }
   h+='</div>';
   $('out').innerHTML=h;
   if(okAll){
-    // auto-advance: clear shots, bump object id (ring_01 -> ring_02), keep weight/karat blank for next
-    shots={}; extras=[]; init();
-    const m=($('objid').value||'').match(/^(.*?)(\d+)\s*$/);
+    photos=[]; renderGrid(); updateCount();
+    const m=($('objid').value||'').match(/^(.*?)(\d+)\s*$/);      // bump ring_01 -> ring_02
     if(m){ const n=(parseInt(m[2])+1).toString().padStart(m[2].length,'0'); $('objid').value=m[1]+n; }
     $('weight').value=''; $('stone').checked=false; $('notes').value='';
   }
@@ -255,17 +268,38 @@ function render(j){
           <div class="muted" style="margin-top:8px">Hull too small/degenerate — item may be below the reliable size, or too few clean views.</div>`;
     }else{
       h+=`<div class="big">${j.predicted_volume_cm3}<span class="u"> cm³</span></div>
-          <div class="muted">predicted volume · raw hull ${j.v_hull_cm3} cm³ · ${j.n_views_used} views used${j.calibrated?'':' · <span style="color:var(--warn)">uncalibrated lens</span>'}</div>`;
+          <div class="muted">predicted volume · raw hull ${j.v_hull_cm3} cm³ · ${j.n_views_used} of ${j.n_images} photos used</div>`;
     }
-    if(j.density){const d=j.density;
-      h+=`<div style="margin-top:12px"><span class="badge ${d.status}">${d.status.replace(/_/g,' ')}</span></div>
-          <div class="muted" style="margin-top:8px">measured ρ = <b>${d.measured_density}</b> g/cm³ (band ${d.density_low}–${d.density_high}) vs ${d.declared_karat} expected ${d.expected_low}–${d.expected_high}</div>
-          <div class="muted" style="margin-top:6px">${d.message}</div>`;
+    if(j.density){const d=j.density; const km=d.karat_mismatch, ek=d.estimated_karat||'?';
+      let cls,lbl;
+      if(d.status==='FAIL'){cls='FAIL';lbl='FAIL';}
+      else if(d.status==='SUSPICIOUS'){cls='SUSPICIOUS';lbl='SUSPICIOUS';}
+      else if(d.status==='KARAT_ESTIMATE'){cls='INFO';lbl='≈ '+ek+' gold';}
+      else if(km){cls='SUSPICIOUS';lbl='≈ '+ek+' · karat?';}
+      else {cls='PASS';lbl='✓ PASS';}
+      h+=`<div style="margin-top:12px"><span class="badge ${cls}">${lbl}</span></div>
+          <div class="muted" style="margin-top:8px">measured ρ = <b>${d.measured_density}</b> g/cm³${d.declared_karat?` (band ${d.density_low}–${d.density_high}) vs ${d.declared_karat} expected ${d.expected_low}–${d.expected_high}`:` — points to ~<b style="color:var(--acc)">${d.estimated_karat||'?'}</b> gold`}</div>`;
+      if(d.karat_mismatch) h+=`<div class="kmis">⚠ ${d.karat_mismatch}</div>`;
+      h+=`<div class="muted" style="margin-top:6px">${d.message}</div>`;
     }else if(!j.low_confidence){
-      h+=`<div class="muted" style="margin-top:10px">Add weight + karat for a density verdict.</div>`;
+      h+=`<div class="muted" style="margin-top:10px">Add a weight (+ karat) for a density verdict.</div>`;
     }
   }
-  // per-image diagnostics
+  // freehand coverage feedback — did they get enough angles / sides?
+  if(j.view_geometry){
+    const g=j.view_geometry, warns=j.coverage_warnings||[];
+    if(warns.length) h+=`<div class="cov warn"><b>📸 For a better estimate, add:</b><br>${warns.join('<br>')}</div>`;
+    else h+=`<div class="cov good">✓ Good coverage — a view from ${Math.round(g.max_elev_deg)}° above and sides well spread around the piece.</div>`;
+  }
+  if(j.focal_source){
+    const lens = j.focal_source==='board_calibrated' ? `lens auto-calibrated from the board · ${j.hfov_deg}° field of view`
+      : j.focal_source==='provided' ? "using this phone's saved calibration"
+      : 'estimated lens — calibrate this phone (in Options) for best accuracy';
+    h+=`<div class="lens">📷 ${lens}</div>`;
+  }
+  if(j.geometry){
+    h+=`<div class="lens">📐 cross-section ${j.geometry.mean_cross_section_cm2} cm² · min thickness ${j.geometry.min_thickness_cm} cm <span style="opacity:.65">— geometry ready for the conductivity add-on</span></div>`;
+  }
   if(j.diagnostics && j.diagnostics.length){
     h+='<h2 style="margin-top:16px">Shots</h2>';
     const bad=j.diagnostics.filter(d=>!d.ok);
@@ -275,15 +309,18 @@ function render(j){
           <b>${d.image}</b> — ${d.ok?`board ${d.corners} corners · object ${d.mask_px}px`:d.reason}${d.corners!=null&&!d.ok?` (corners ${d.corners})`:''}</div></div>`;
     });
   }
-  if(j.hull&&j.hull.centers&&j.hull.centers.length){
+  const H3=j.hull_mesh||j.hull;
+  if(H3&&((H3.vertices&&H3.vertices.length)||(H3.centers&&H3.centers.length))){
+    const cap=j.hull_mesh?'smooth surface reconstruction · drag to rotate':`${(j.hull.n_total||0).toLocaleString()} voxels · drag to rotate`;
     h+=`<h2 style="margin-top:16px">3D reconstruction</h2>
-        <div id="hullview" style="width:100%;height:280px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;overflow:hidden"></div>
-        <div class="muted" style="font-size:11px;margin-top:4px">${j.hull.n_total.toLocaleString()} voxels · drag to rotate</div>`;
+        <div id="hullview" style="width:100%;height:300px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;overflow:hidden"></div>
+        <div class="muted" style="font-size:11px;margin-top:4px">${cap}</div>`;
   }
   h+=`<div class="muted" style="margin-top:12px;font-size:11px">model ${j.seg_source||''} · ${j.reg_source||''}</div></div>`;
   $('out').innerHTML=h;
-  if(j.hull&&window.renderVoxels){ const el=document.getElementById('hullview'); if(el) renderVoxels(el,j.hull); }
+  if(H3&&window.renderVoxels){ const el=document.getElementById('hullview'); if(el) renderVoxels(el,H3); }
 }
+
 init();
 </script>
 <script src="/static/vendor/three.min.js"></script>

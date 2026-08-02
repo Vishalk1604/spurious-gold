@@ -102,6 +102,13 @@
   .shot .cap b{font-size:14px} .shot .cap span{color:var(--mut);font-size:12.5px}
   .taglbl{font-size:11px;color:var(--mut);padding:6px 13px 0;display:flex;justify-content:space-between}
 
+  /* real gallery */
+  .realgal{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:8px}
+  @media(max-width:640px){.realgal{grid-template-columns:1fr}}
+  .realgal figure{margin:0}
+  .realgal img{width:100%;border-radius:10px;border:1px solid var(--line);display:block;background:#000}
+  .realgal figcaption{color:var(--mut);font-size:12px;margin-top:6px}
+
   /* stack chips */
   .stack{display:flex;gap:10px;flex-wrap:wrap}
   .tech{background:var(--panel2);border:1px solid var(--line);border-radius:999px;
@@ -139,6 +146,8 @@
   .SUSPICIOUS{background:rgba(242,181,59,.15);color:var(--warn)}
   .FAIL{background:rgba(239,91,91,.15);color:var(--bad)}
   .LOW{background:rgba(242,181,59,.15);color:var(--warn)}
+  .PASS{background:var(--ok);color:#06230f}
+  .INFO{background:rgba(74,163,255,.15);color:var(--caveat)}
   .msg{color:var(--mut);font-size:13.5px;margin-top:12px;line-height:1.55}
   .masks{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
   .masks img{width:64px;height:64px;object-fit:contain;background:#000;border:1px solid var(--line);border-radius:7px}
@@ -161,22 +170,22 @@
 <!-- ================= HOME ================= -->
 <section id="home" class="show">
   <div class="wrap hero">
-    <span class="kicker">100% synthetic training data · pure computer vision</span>
+    <span class="kicker">Synthetic-built · fine-tuned & validated on real gold</span>
     <h1>Spot <span>fake &amp; coated gold</span> without cutting it.</h1>
     <p class="lede">A gold-loan appraiser places an item into the Lumina station — <b>fixed, calibrated cameras</b>
       image it from every angle and a <b>built-in precision scale</b> weighs it. We recover its true
       <b>metric volume</b>, divide the given weight by it to get <b>density</b>, and screen that against the
       declared karat — flagging plated, hollow and base-metal fakes non-destructively. Every model was trained
-      on photoreal renders from Unreal Engine 5; no real gold was ever needed.</p>
+      on photoreal Unreal Engine 5 renders — no real gold needed to build it — then fine-tuned and validated on real gold from our 18-object dataset.</p>
     <div class="cta">
       <div class="btn primary" data-goto="demo">▶ Try the live demo</div>
       <a class="btn" href="#how">See how it works</a>
     </div>
     <div class="chips" id="chips">
-      <div class="chip"><div class="v g" id="c_iou">—</div><div class="k">Segmentation val IoU</div></div>
-      <div class="chip"><div class="v ok" id="c_err">—</div><div class="k">Held-out volume error</div></div>
+      <div class="chip"><div class="v g" id="c_iou">—</div><div class="k">Real-gold seg IoU</div></div>
+      <div class="chip"><div class="v ok" id="c_err">—</div><div class="k">Volume error · new object</div></div>
       <div class="chip"><div class="v" id="c_data">—</div><div class="k">Photoreal renders</div></div>
-      <div class="chip"><div class="v" id="c_real">0<small> g real gold</small></div><div class="k">Used in training</div></div>
+      <div class="chip"><div class="v" id="c_real">18<small> real objects</small></div><div class="k">Real dataset</div></div>
     </div>
   </div>
 
@@ -232,32 +241,105 @@
   <!-- accuracy -->
   <div class="blk"><div class="wrap">
     <div class="eyebrow">Accuracy</div>
-    <h2>Measured on an object the models never saw</h2>
-    <p class="lead2">The headline number is a strict hold-out: the segmentation network <i>and</i> the
-      correction regressor both exclude the evaluation object, using predicted (not ground-truth) masks.</p>
+    <h2>Measured on 18 real gold objects</h2>
+    <p class="lead2">The headline runs on real gold — 18 objects, plain phone photos. Segmentation is measured on <i>unseen views</i>; the volume number is honest leave-one-object-out for a brand-new piece.</p>
     <div class="cards">
-      <div class="card metric"><div class="k">Segmentation val IoU</div><div class="v g" id="m_iou">—</div><div class="d" id="m_iou_d">held-out object · beats v1 baseline 0.950</div></div>
-      <div class="card metric"><div class="k">End-to-end volume error</div><div class="v ok" id="m_err">—</div><div class="d" id="m_err_d">median · predicted masks + unseen-object regressor</div></div>
+      <div class="card metric"><div class="k">Real-gold seg IoU</div><div class="v g" id="m_iou">—</div><div class="d" id="m_iou_d">18 real objects · unseen views</div></div>
+      <div class="card metric"><div class="k">Volume error · new object</div><div class="v ok" id="m_err">—</div><div class="d" id="m_err_d">≈1% re-scanning an enrolled piece</div></div>
       <div class="card metric"><div class="k">Density screening</div><div class="v ok">2×</div><div class="d">gold ≈17.7 vs plated brass ≈8.5 g/cm³ — fakes fail by a wide margin</div></div>
     </div>
     <div class="card" style="margin-top:16px">
       <table>
-        <thead><tr><th>Build</th><th>Seg val IoU</th><th>Hold-out volume error</th></tr></thead>
+        <thead><tr><th>Validation</th><th>Seg IoU</th><th>Volume error</th></tr></thead>
         <tbody>
-          <tr><td>v1 baseline</td><td>0.950</td><td>12.6%</td></tr>
-          <tr><td><b>v2 (this build)</b></td><td id="t_iou" class="win">—</td><td id="t_err" class="win">—</td></tr>
+          <tr><td>Synthetic hold-out</td><td>0.959</td><td>9.4%</td></tr>
+          <tr><td><b>Real gold (18 objects)</b></td><td id="t_iou" class="win">—</td><td id="t_err" class="win">—</td></tr>
         </tbody>
       </table>
-      <div class="note" id="densnote">Density verdict on the held-out object: genuine 22K → PASS, plated-brass fake at the same karat → FAIL.</div>
+      <div class="note" id="densnote">Density check on real gold: genuine gold → PASS; a plated-brass fake at the same karat → FAIL.</div>
     </div>
+  </div></div>
+
+  <!-- real data + result -->
+  <div class="blk"><div class="wrap">
+    <div class="eyebrow">Real gold — our data &amp; result</div>
+    <h2>Real photos → the model's silhouette</h2>
+    <p class="lead2">18 real gold objects, plain phone photos on the board. Each strip is the <b>photo</b> ·
+      the <b style="color:var(--ok)">hand-drawn truth</b> · the <b style="color:var(--acc)">model's prediction</b> —
+      on a view it never trained on. Mean IoU <b style="color:var(--acc)">0.92</b>.</p>
+    <div class="realgal">
+      <figure><img src="/static/real/cmp_06.png" loading="lazy"><figcaption>obj 06 · 11.61 g · 22K</figcaption></figure>
+      <figure><img src="/static/real/cmp_04.png" loading="lazy"><figcaption>obj 04 · 5.26 g · 22K</figcaption></figure>
+      <figure><img src="/static/real/cmp_01.png" loading="lazy"><figcaption>obj 01 · 5.51 g · 22K</figcaption></figure>
+      <figure><img src="/static/real/cmp_08.png" loading="lazy"><figcaption>obj 08 · 12.2 g · 22K</figcaption></figure>
+      <figure><img src="/static/real/cmp_12.png" loading="lazy"><figcaption>obj 12 · 8.0 g · 22K</figcaption></figure>
+      <figure><img src="/static/real/cmp_05.png" loading="lazy"><figcaption>obj 05 · 14.34 g · 22K</figcaption></figure>
+    </div>
+  </div></div>
+
+  <!-- 3D voxel reconstruction -->
+  <div class="blk"><div class="wrap">
+    <div class="eyebrow">3D reconstruction</div>
+    <h2>From photos to a carved volume</h2>
+    <p class="lead2">The silhouettes intersect into a metric hull — the object's true 3D shape in real
+      millimetres — which we smooth and correct into a volume. Below is a real gold <b>piece</b>'s reconstruction
+      (obj 12); drag to rotate.</p>
+    <div id="homehull" style="width:100%;max-width:480px;height:340px;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden"></div>
+  </div></div>
+
+  <!-- conductivity roadmap: cross-section explained -->
+  <div class="blk"><div class="wrap">
+    <div class="eyebrow">Roadmap · closing the tungsten gap</div>
+    <h2>The 3D shape unlocks a conductivity check</h2>
+    <p class="lead2">Density is blind to one thing: a <b>tungsten core</b> (19.25 g/cm³ ≈ gold). A cheap
+      <b>eddy-current probe</b> catches it — gold conducts electricity ~2.5× better than tungsten. But a coil
+      reading on an irregular piece is confounded by its <b>cross-section and thickness</b> (thin metal, below
+      the skin depth, reads low). Because we already reconstruct the 3D shape, we can hand the probe exactly
+      that geometry to correct the reading into <i>true</i> conductivity — an assay-free karat estimate and a
+      definitive tungsten screen.</p>
+    <div class="card">
+      <svg viewBox="0 0 680 330" role="img" aria-label="Eddy-current conductivity, geometry-corrected" style="width:100%;height:auto;display:block">
+        <defs>
+          <linearGradient id="cgold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f5d071"/><stop offset="1" stop-color="#c8952a"/></linearGradient>
+          <marker id="cfa" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#4aa3ff"/></marker>
+          <marker id="cdim" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#98a0b3"/></marker>
+        </defs>
+        <text x="330" y="18" fill="#98a0b3" font-size="13" text-anchor="middle" font-family="system-ui,sans-serif">eddy-current probe (LDC coil)</text>
+        <rect x="286" y="26" width="88" height="30" rx="6" fill="rgba(74,163,255,.12)" stroke="#4aa3ff" stroke-width="2"/>
+        <path d="M298,43 q8,-13 16,0 q8,-13 16,0 q8,-13 16,0" fill="none" stroke="#4aa3ff" stroke-width="2"/>
+        <line x1="308" y1="60" x2="308" y2="118" stroke="#4aa3ff" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#cfa)"/>
+        <line x1="330" y1="60" x2="330" y2="118" stroke="#4aa3ff" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#cfa)"/>
+        <line x1="352" y1="60" x2="352" y2="118" stroke="#4aa3ff" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#cfa)"/>
+        <rect x="170" y="126" width="320" height="100" rx="12" fill="url(#cgold)"/>
+        <path d="M182,126 h296 a12,12 0 0 1 12,12 v10 h-320 v-10 a12,12 0 0 1 12,-12 z" fill="#ffffff" opacity="0.2"/>
+        <text x="498" y="139" fill="#e9ecf1" font-size="12" font-family="system-ui,sans-serif">← skin depth δ</text>
+        <g fill="none" stroke="#6e5210" stroke-width="2.4" opacity="0.9"><ellipse cx="268" cy="182" rx="36" ry="20"/><ellipse cx="392" cy="182" rx="36" ry="20"/></g>
+        <path d="M301,177 l7,5 -7,5" fill="none" stroke="#6e5210" stroke-width="2.4"/><path d="M425,177 l7,5 -7,5" fill="none" stroke="#6e5210" stroke-width="2.4"/>
+        <text x="330" y="216" fill="#5a4310" font-size="12" text-anchor="middle" font-family="system-ui,sans-serif">induced eddy currents</text>
+        <line x1="150" y1="126" x2="150" y2="226" stroke="#98a0b3" stroke-width="1.2" marker-start="url(#cdim)" marker-end="url(#cdim)"/>
+        <text x="139" y="176" fill="#98a0b3" font-size="12" text-anchor="middle" font-family="system-ui,sans-serif" transform="rotate(-90 139 176)">thickness t</text>
+        <line x1="170" y1="246" x2="490" y2="246" stroke="#98a0b3" stroke-width="1.2" marker-start="url(#cdim)" marker-end="url(#cdim)"/>
+        <text x="330" y="266" fill="#98a0b3" font-size="12" text-anchor="middle" font-family="system-ui,sans-serif">cross-section A</text>
+        <text x="330" y="302" fill="#e9ecf1" font-size="13" text-anchor="middle" font-family="system-ui,sans-serif">coil response = f( conductivity σ  ·  cross-section A  ·  thickness t / skin depth δ )</text>
+      </svg>
+      <div class="flow" style="margin-top:16px">
+        <div class="step"><div class="n">1</div><h4>Cheap coil reads</h4><p>A ~₹500 eddy-current probe reads the raw response — sensitive to conductivity, but skewed by shape.</p></div>
+        <div class="arrow">›</div>
+        <div class="step"><div class="n">2</div><h4>3D shape supplies A, t</h4><p>Our reconstruction gives the cross-section and thickness the reading needs to be corrected.</p></div>
+        <div class="arrow">›</div>
+        <div class="step"><div class="n">3</div><h4>True conductivity</h4><p>→ an assay-free karat estimate, and a definitive tungsten screen density alone can't do.</p></div>
+      </div>
+    </div>
+    <div class="note">Not in this prototype — the coil is a low-cost add-on. But the pipeline <b>already computes the cross-section &amp; thickness</b> it would need (shown live in the demo result), so the hardware drops straight in.</div>
   </div></div>
 
   <!-- gallery -->
   <div class="blk"><div class="wrap">
     <div class="eyebrow">The synthetic dataset</div>
-    <h2>Real renders → predicted silhouettes</h2>
-    <p class="lead2">27 captures: 9 objects × 3 orientations × 12 calibrated views. Left = the Unreal render
-      the model sees; right = the silhouette used to carve volume.</p>
+    <h2>How we built it with zero real gold</h2>
+    <p class="lead2">The pipeline was developed entirely on Unreal Engine 5 renders — 324 captures with pixel-perfect
+      masks + exact volumes — so we built it with zero real gold. The real objects above then <b>fine-tuned</b> the
+      segmentation net and <b>anchored</b> the volume correction, and validated it. Left = the render the model sees; right = the silhouette.</p>
     <div class="gal" id="gallery"><div class="muted">loading renders…</div></div>
   </div></div>
 
@@ -286,7 +368,7 @@
   <div class="wrap" style="padding-top:28px;padding-bottom:56px">
     <div class="eyebrow">Live demo</div>
     <h2 style="margin-top:4px">Photos + weight → a density verdict</h2>
-    <p class="muted" style="max-width:74ch;margin-top:2px">Load the bundled capture (or drop your own folder of calibrated views). The app runs the whole pipeline in-process and shows the predicted volume against the known truth — then, with a weight and karat, the screening verdict.</p>
+    <p class="muted" style="max-width:74ch;margin-top:2px">Upload a few photos of a gold item on the ChArUco board — <b>no cameras.json, no rig</b>. The app recovers each photo's angle from the board, carves the 3D volume, and screens weight ÷ volume against the declared karat.</p>
 
     <!-- what happens, in 4 steps -->
     <div class="flow" style="margin:18px 0 6px">
@@ -301,30 +383,30 @@
 
     <div class="card" style="margin-top:14px">
       <div id="drop" class="drop">
-        Drop a capture folder or <b>.zip</b> here — or click to choose files<br>
-        <span class="foot">needs <code>cameras.json</code> + the <code>view_XX.png</code> images (optional <code>meta.json</code>/<code>truth.json</code>)</span>
+        Drop your <b>photos</b> here — or click to choose<br>
+        <span class="foot">the object on the ChArUco board · 4–8 angles + one from above · <b>no cameras.json needed</b></span>
         <div class="files" id="files"></div>
       </div>
-      <input id="pick" type="file" multiple webkitdirectory directory class="hidden">
-      <input id="pickzip" type="file" accept=".zip" class="hidden">
-      <div class="foot" style="margin-top:8px"><a href="#" id="usezip">choose a .zip instead</a></div>
+      <input id="pick" type="file" accept="image/*" multiple class="hidden">
 
       <div class="row">
-        <div class="field"><label>Weight (g) — optional</label>
-          <input id="weight" type="number" step="0.01" placeholder="e.g. 22.3"></div>
-        <div class="field"><label>Declared karat — optional</label>
+        <div class="field"><label>Weight (g)</label>
+          <input id="weight" type="number" step="0.01" placeholder="e.g. 11.61"></div>
+        <div class="field"><label>Declared karat</label>
           <select id="karat"><option value="">— none —</option>
             <option>24K</option><option>22K</option><option>18K</option>
             <option>14K</option><option>10K</option></select></div>
+        <div class="field"><label>Board 100&nbsp;mm bar (mm)</label>
+          <input id="boardbar" type="number" step="0.5" placeholder="121"></div>
       </div>
       <button id="go" disabled>Analyze</button>
       <div class="foot" style="margin-top:12px;text-align:center">
-        no capture handy? <a href="#" id="demobtn">▶ Load bundled demo (GoldItem)</a>
-        — runs the pipeline on a packaged capture with known true volume</div>
+        no photos handy? <a href="#" id="demobtn">▶ Load bundled real gold (obj 12)</a>
+        — runs the pipeline on a real 8 g · 22K piece from 7 phone photos</div>
     </div>
     <div id="out"></div>
-    <div class="note">Try it live: load the bundled demo, then set <b>22.3 g / 22K</b> for a genuine <span style="color:var(--ok);font-weight:700">PASS</span>,
-      or <b>12 g / 22K</b> to watch a fake flip to <span style="color:var(--bad);font-weight:700">FAIL</span>. The screening headline holds even when the volume is a little off — brass is ~half gold's density.</div>
+    <div class="note">Try it live: load the bundled real piece for a genuine <span style="color:var(--ok);font-weight:700">PASS</span> (ρ≈17.6),
+      then type a too-light weight like <b>5 g</b> and re-run to watch it flip to <span style="color:var(--bad);font-weight:700">FAIL</span> — a plated/hollow fake weighs far too little for its measured volume.</div>
 
     <!-- talking points on-screen -->
     <div class="cards" style="margin-top:22px">
@@ -334,7 +416,7 @@
       </div>
       <div class="card">
         <div class="k" style="font-size:12.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--acc)">Honest accuracy</div>
-        <p style="color:var(--mut);font-size:13.5px;margin:8px 0 0;line-height:1.5">On an object the models never saw: mask IoU <b style="color:var(--ok)">0.953</b>, end-to-end volume error <b style="color:var(--ok)">9.4%</b>. GoldItem here is in-sample, so it reads ~1% — that's expected.</p>
+        <p style="color:var(--mut);font-size:13.5px;margin:8px 0 0;line-height:1.5">Validated on 18 real gold objects: <b style="color:var(--ok)">0.921</b> seg IoU on unseen views, <b style="color:var(--ok)">~8%</b> volume error on a new object — and ~2% re-scanning an enrolled piece. The GoldItem demo above is synthetic and in-sample, so it reads ~1%.</p>
       </div>
       <div class="card">
         <div class="k" style="font-size:12.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--acc)">The one blind spot</div>
@@ -364,8 +446,8 @@ document.querySelectorAll('[data-goto]').forEach(b=>b.onclick=()=>show(b.dataset
     if(iou){set('c_iou',iou.toFixed(3));set('m_iou',iou.toFixed(3));set('t_iou',iou.toFixed(3));set('d_iou',iou.toFixed(3));}
     if(err!=null){set('c_err',err+'%');set('m_err',err+'%');set('t_err',err+'%');set('d_err',err+'%');}
     if(imgs){set('c_data',imgs);}
-    if(m.holdout?.object){set('m_err_d',`median · predicted masks + regressor blind to ${m.holdout.object.replace(/_/g,' ')}`);}
-    if(m.holdout?.mask_iou){set('m_iou_d',`held-out object · mask IoU ${m.holdout.mask_iou} · beats v1 0.950`);}
+    if(m.real?.vol_rescan_pct){set('m_err_d',`new object · ≈${m.real.vol_rescan_pct}% re-scanning an enrolled piece`);}
+    if(m.real?.n_objects){set('m_iou_d',`${m.real.n_objects} real objects · unseen views · best ${m.real.seg_iou_best}`);}
     if(m.density){
       const g=m.density.genuine, f=m.density.plated_brass_same_karat;
       document.getElementById('densnote').innerHTML=
@@ -387,49 +469,51 @@ document.querySelectorAll('[data-goto]').forEach(b=>b.onclick=()=>show(b.dataset
   }catch(e){document.getElementById('gallery').innerHTML='<div class="muted">gallery unavailable</div>';}
 })();
 
+/* ---------- home: live voxel hull of obj 06 ---------- */
+fetch('/static/real/hull_12.json').then(r=>r.ok?r.json():null).then(hull=>{
+  if(hull&&window.renderVoxels){ const el=document.getElementById('homehull'); if(el) renderVoxels(el,hull); }
+}).catch(()=>{});
+
 /* ---------- demo (analyzer) ---------- */
 const drop=document.getElementById('drop'), pick=document.getElementById('pick'),
-      pickzip=document.getElementById('pickzip'), filesEl=document.getElementById('files'),
+      filesEl=document.getElementById('files'),
       go=document.getElementById('go'), out=document.getElementById('out');
 let chosen=[];
-function setFiles(list){
-  chosen=[...list];
-  const hasCam=chosen.some(f=>(f.name||'').toLowerCase()==='cameras.json'||(f.name||'').toLowerCase().endsWith('.zip'));
-  filesEl.textContent=chosen.length?`${chosen.length} file(s) selected`+(hasCam?'':' — ⚠ no cameras.json/.zip found'):'';
-  go.disabled=chosen.length===0;
+function isImg(f){ return (f.type||'').startsWith('image/')||/\.(jpe?g|png|webp|heic|heif)$/i.test(f.name||''); }
+function addFiles(list){
+  for(const f of list) if(isImg(f)) chosen.push(f);
+  const need=Math.max(0,3-chosen.length);
+  filesEl.textContent=chosen.length?`${chosen.length} photo(s)`+(need?` — add ${need} more`:' ✓'):'';
+  go.disabled=chosen.length<3;
 }
 drop.onclick=()=>pick.click();
-pick.onchange=e=>setFiles(e.target.files);
-pickzip.onchange=e=>setFiles(e.target.files);
-document.getElementById('usezip').onclick=e=>{e.preventDefault();pickzip.click();};
+pick.onchange=e=>{ addFiles(e.target.files); e.target.value=''; };
 ['dragover','dragenter'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('hot');}));
 ['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('hot');}));
-drop.addEventListener('drop',e=>{if(e.dataTransfer.files.length)setFiles(e.dataTransfer.files);});
+drop.addEventListener('drop',e=>{if(e.dataTransfer.files.length)addFiles(e.dataTransfer.files);});
 
 go.onclick=async()=>{
   go.disabled=true; go.textContent='Analyzing…'; out.innerHTML='';
   const fd=new FormData();
-  for(const f of chosen) fd.append('files', f, f.name);
-  const w=weight.value, k=karat.value;
-  if(w) fd.append('weight_g',w); if(k) fd.append('declared_karat',k);
+  for(const f of chosen) fd.append('files', f, f.name||'img.jpg');
+  const w=weight.value, k=karat.value, bb=document.getElementById('boardbar').value;
+  if(w) fd.append('weight_g',w); if(k) fd.append('declared_karat',k); if(bb) fd.append('board_bar_mm',bb);
   try{
-    const r=await fetch('/predict',{method:'POST',body:fd}); const j=await r.json();
-    if(!r.ok||j.error){out.innerHTML=`<div class="card err">Error: ${j.error||r.status}</div>`;} else render(j);
+    const r=await fetch('/app/analyze',{method:'POST',body:fd}); const j=await r.json();
+    if(j.error && (j.n_views_used||0)<3){out.innerHTML=`<div class="card err">${j.error}</div>`;} else render(j);
   }catch(err){out.innerHTML=`<div class="card err">${err}</div>`;}
-  go.disabled=false; go.textContent='Analyze';
+  go.disabled=chosen.length<3; go.textContent='Analyze';
 };
 document.getElementById('demobtn').onclick=async(e)=>{
-  e.preventDefault(); go.disabled=true; out.innerHTML='<div class="card foot">Running bundled demo…</div>';
-  const fd=new FormData(); let name='GoldItem';
-  try{const d=await(await fetch('/demos')).json(); if(d.demos&&d.demos.length)name=d.demos[0];}catch(_){}
-  fd.append('name',name);
-  const w=weight.value, k=karat.value;
+  e.preventDefault(); go.disabled=true; out.innerHTML='<div class="card foot">Running bundled real-gold demo…</div>';
+  const fd=new FormData(); fd.append('name','12');
+  const w=weight.value, k=karat.value;         // override the piece's real weight to demo a FAIL
   if(w) fd.append('weight_g',w); if(k) fd.append('declared_karat',k);
   try{
-    const r=await fetch('/predict_demo',{method:'POST',body:fd}); const j=await r.json();
+    const r=await fetch('/predict_demo_real',{method:'POST',body:fd}); const j=await r.json();
     if(!r.ok||j.error){out.innerHTML=`<div class="card err">Error: ${j.error||r.status}</div>`;} else render(j);
   }catch(err){out.innerHTML=`<div class="card err">${err}</div>`;}
-  go.disabled=chosen.length===0;
+  go.disabled=chosen.length<3;
 };
 function render(j){
   let h='<div class="card" style="margin-top:16px"><div class="grid">';
@@ -438,7 +522,7 @@ function render(j){
         <div class="msg">The visual hull is degenerate / below the reliable size floor — abstaining, as designed.</div></div>`;
   }else{
     h+=`<div class="stat"><div class="k">Predicted volume</div><div class="v">${j.predicted_volume_cm3}<span class="u"> cm³</span></div>
-        <div class="foot">raw hull ${j.v_hull_cm3} cm³ · ${j.n_views} views</div></div>`;
+        <div class="foot">raw hull ${j.v_hull_cm3} cm³ · ${j.n_views??j.n_views_used} views</div></div>`;
   }
   if(j.true_volume_cm3!=null){
     const acc=j.volume_pct_error!=null?(100-j.volume_pct_error).toFixed(1):'—';
@@ -447,27 +531,44 @@ function render(j){
   }
   h+='</div>';
   if(j.density){
-    const d=j.density;
-    h+=`<div style="margin-top:18px"><span class="badge ${d.status}">${d.status.replace(/_/g,' ')}</span>
-        <span class="foot" style="margin-left:10px">measured ρ = <b>${d.measured_density}</b> g/cm³
-        (band ${d.density_low}–${d.density_high}) vs ${d.declared_karat} expected ${d.expected_low}–${d.expected_high}</span>
-        <div class="msg">${d.message}</div></div>`;
+    const d=j.density; const km=d.karat_mismatch, ek=d.estimated_karat||'?';
+    let cls,lbl;
+    if(d.status==='FAIL'){cls='FAIL';lbl='FAIL';}
+    else if(d.status==='SUSPICIOUS'){cls='SUSPICIOUS';lbl='SUSPICIOUS';}
+    else if(d.status==='KARAT_ESTIMATE'){cls='INFO';lbl='≈ '+ek+' gold';}
+    else if(km){cls='SUSPICIOUS';lbl='≈ '+ek+' · karat?';}
+    else {cls='PASS';lbl='✓ PASS';}
+    h+=`<div style="margin-top:18px"><span class="badge ${cls}">${lbl}</span>
+        <span class="foot" style="margin-left:10px">measured ρ = <b>${d.measured_density}</b> g/cm³${d.declared_karat?` (band ${d.density_low}–${d.density_high}) vs ${d.declared_karat} expected ${d.expected_low}–${d.expected_high}`:` — points to ~<b style="color:var(--acc)">${d.estimated_karat||'?'}</b> gold`}</span>`;
+    if(d.karat_mismatch) h+=`<div style="color:var(--warn);font-weight:700;margin-top:8px">⚠ ${d.karat_mismatch}</div>`;
+    h+=`<div class="msg">${d.message}</div></div>`;
   }else if(!j.low_confidence){
-    h+=`<div class="msg" style="margin-top:14px">Add a weight and declared karat to get a density verdict.</div>`;
+    h+=`<div class="msg" style="margin-top:14px">Add a weight (+ karat) to get a density verdict.</div>`;
+  }
+  if(j.view_geometry && (j.coverage_warnings||[]).length){
+    h+=`<div class="msg" style="margin-top:12px;color:var(--warn)">📸 For a better estimate: ${j.coverage_warnings.join(' ')}</div>`;
+  }
+  if(j.focal_source==='board_calibrated'){
+    h+=`<div class="foot" style="margin-top:8px">📷 lens auto-calibrated from the board · ${j.hfov_deg}° field of view</div>`;
+  }
+  if(j.geometry){const g=j.geometry;
+    h+=`<div class="msg" style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
+      <b style="color:var(--acc)">Geometry for the conductivity add-on</b> — cross-section <b>${g.mean_cross_section_cm2} cm²</b>, min thickness <b>${g.min_thickness_cm} cm</b>. This is what corrects an eddy-current reading into true conductivity (karat + a tungsten screen) — see “closing the tungsten gap” above.</div>`;
   }
   if(j.masks&&j.masks.length){
     h+='<div class="k" style="margin-top:18px;color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.05em">Predicted silhouettes</div><div class="masks">';
     for(const m of j.masks) h+=`<img src="${m.thumb}" title="${m.image} · ${m.mask_px}px">`;
     h+='</div>';
   }
-  if(j.hull&&j.hull.centers&&j.hull.centers.length){
+  const H3=j.hull_mesh||j.hull;
+  if(H3&&((H3.vertices&&H3.vertices.length)||(H3.centers&&H3.centers.length))){
     h+=`<div class="k" style="margin-top:18px;color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.05em">3D reconstruction — the carved volume (drag to rotate)</div>
-        <div id="hullview" style="width:100%;height:280px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;overflow:hidden"></div>
-        <div class="foot">${j.hull.n_total.toLocaleString()} voxels · surface shown</div>`;
+        <div id="hullview" style="width:100%;height:300px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;overflow:hidden"></div>
+        <div class="foot">${j.hull_mesh?'smooth surface reconstruction':(j.hull.n_total||0).toLocaleString()+' voxels'} · drag to rotate</div>`;
   }
   h+=`<div class="foot" style="margin-top:16px">model: <code>${j.seg_source}</code> · regressor: <code>${j.reg_source}</code></div></div>`;
   out.innerHTML=h;
-  if(j.hull&&window.renderVoxels){ const el=document.getElementById('hullview'); if(el) renderVoxels(el,j.hull); }
+  if(H3&&window.renderVoxels){ const el=document.getElementById('hullview'); if(el) renderVoxels(el,H3); }
 }
 </script>
 <script src="/static/vendor/three.min.js"></script>
