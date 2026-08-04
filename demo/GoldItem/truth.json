@@ -1,7 +1,0 @@
-{
-  "object": "GoldItem",
-  "volume_cm3": 1.2636,
-  "weight_g": 22.3,
-  "declared_karat": "22K",
-  "note": "Genuine 22K filigree pendant. weight_g = true_volume * 17.65 g/cm^3 (mid 22K band). Enter a lower weight (e.g. 12 g) to simulate a plated/hollow fake and watch the verdict flip to SUSPICIOUS."
-}
