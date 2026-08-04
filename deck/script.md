@@ -1,7 +1,7 @@
 # Lumina — Gold Authentication System — Presentation Script, Demo Walkthrough & Q&A
 
 **Deck:** `Lumina.pptx` — 7 slides, ~4–5 min, then a ~2-min live demo.
-**One-liner:** Lumina tells whether gold is real, non-destructively, from photos + weight — using models trained entirely on synthetic data.
+**One-liner:** Lumina tells whether gold is real, non-destructively, from photos + weight — built on synthetic data and now validated on 12 real gold objects.
 
 Per-slide talking points are also embedded as **speaker notes inside the .pptx** (Presenter View).
 
@@ -22,10 +22,10 @@ Per-slide talking points are also embedded as **speaker notes inside the .pptx**
 "Because we have no real gold, synthetic is an advantage, not a compromise — every render comes with an exact, pixel-perfect label. Left is what the network sees; right is what it outputs — notice it even captures the hollow handle. Three choices make it work: no real gold needed, we predict *masks not RGB*, and we randomize lighting and backgrounds so it learns shape. 324 renders across nine objects, each with an exact volume."
 
 ### 5 — Results (~45s)
-"The headline is a strict hold-out — the segmentation network *and* the correction regressor both exclude the test object, using predicted masks. On that unseen object: 0.959 mask IoU, 9.4% end-to-end volume error, down from a 12.6% baseline. And the density check does its job — genuine 22K passes, a plated-brass fake at the same karat fails clearly. Full transparency: the median across *all* objects is 16%, dragged up by one pathological hole-ring."
+"The headline now runs on **real gold** — 12 real objects, plain phone photos on the printed board. Segmentation hits **0.921 IoU on unseen views**. Volume: about **8% median (11% average) on a brand-new object**, and roughly **2% when we re-scan a piece we've already enrolled** — which is exactly what powers tamper re-verification at repayment. And the density check does its job — **all 12 genuine pieces pass**, a plated-brass fake at the same karat fails clearly. Honest tail: two compact, dense coins carry more error — that's visual-hull ambiguity — and more real pieces close it."
 
 ### 6 — Honesty & roadmap (~40s)
-"Plainly, what it can't do yet: tungsten passes, big-hole rings over-carve, sim-to-real is unproven on real photos, tiny pieces abstain, and we only have nine real shapes. Every one has a concrete, cheap fix — more data, a cheap conductivity sensor to close the tungsten gap, validating on known-size objects, finer voxels, and a capture jig. None need a research breakthrough."
+"Plainly, what it can't do yet: tungsten passes, big-hole rings over-carve, compact dense coins carry more volume error, tiny pieces abstain, and we only have 12 real shapes so far. Note the big change from last round — **sim-to-real is no longer a question mark; it's validated on real gold.** Every remaining gap has a concrete, cheap fix — more real pieces, a cheap conductivity sensor to close the tungsten gap, finer voxels. None need a research breakthrough."
 
 ### 7 — Close (~20s)
 "So: photos and a weight in, a verdict out, nothing damaged; trained on 100% synthetic data; honest hold-out numbers; and it ships as a one-click app on a single GPU. Let me show you it running — then questions."
@@ -36,13 +36,13 @@ Per-slide talking points are also embedded as **speaker notes inside the .pptx**
 
 **Before you start:** double-click **`start_demo.bat`** at the repo root (or `.venv\Scripts\python.exe -m uvicorn web.app:app --host 127.0.0.1 --port 8080`). It opens **http://127.0.0.1:8080**. The first inference can take ~5–10 s while the GPU warms up — click the demo once beforehand so it's cached.
 
-1. **Land on Home (~15s).** "This is the product." Point at the four hero numbers: 0.959 IoU, 9.4% volume error, 324 renders, 0 g real gold. Scroll past the pipeline and the render gallery so they see real renders + predicted masks.
+1. **Land on Home (~15s).** "This is the product." Point at the four hero numbers: **0.921 real-gold IoU, ~8% volume error on a new object, 324 renders, 12 real objects validated**. Scroll past the pipeline and the render gallery so they see real renders + predicted masks.
 
 2. **Switch to the "Live Demo" tab (~10s).** Point at the four-step strip — *Segment → Carve → Correct → Screen*. "This is exactly what runs the moment I click analyze."
 
 3. **Click "▶ Load bundled demo (GoldItem)" (~15s).** While it runs, narrate: "It's segmenting all twelve views, carving the visual hull, and correcting it to true volume — in the browser, on the dev-box GPU."
 
-4. **Read the result (~20s).** Predicted **≈ 1.275 cm³** vs true **1.264 cm³** — about **1%**. Point at the predicted-silhouette thumbnails: "every view segmented cleanly, holes and all." (Note honestly: "GoldItem is one of the nine training shapes, so this is in-sample — the honest unseen-object number is the 9.4% on the slide.")
+4. **Read the result (~20s).** Predicted **≈ 1.275 cm³** vs true **1.264 cm³** — about **1%**. Point at the predicted-silhouette thumbnails: "every view segmented cleanly, holes and all." (Note honestly: "GoldItem is a synthetic in-sample shape, so it reads ~1% — the same ~1% we get re-scanning an *enrolled* real piece. The honest number for a brand-new real object is the ~8% on the slide.")
 
 5. **Genuine scenario (~15s).** Enter weight **22.3**, karat **22K**, click **Analyze** → **PASS**, measured density ≈ **17.6**. "Real 22K gold clears the band."
 
@@ -62,7 +62,7 @@ Per-slide talking points are also embedded as **speaker notes inside the .pptx**
 **Training:** a single consumer GPU — we used an **RTX 5060 8 GB** (CUDA 12.8). Segmentation trains in under an hour; the whole project fit in ≤40 GPU-hours. Rendering (UE5) runs on the same desktop. **Inference:** a couple of seconds on that GPU, ~10–20 s on CPU. The regressor is a tiny scikit-learn model. **Capture:** the Lumina station — a fixed array of ~9 commodity machine-vision cameras with built-in calibration and an integrated precision scale, so every scan is repeatable and dialed-in (no handheld variability).
 
 ### Q2. How accurate can it get with more data?
-Segmentation is already ~0.96 IoU and near its synthetic ceiling — more data there mainly buys real-photo robustness. **Volume** is the lever that scales: today's 9.4% hold-out / 16% median comes from only **9 real shapes**, so the correction is extrapolating from very few examples. With **50–100 real shapes × orientations** (or a matched procedural set spanning holes/filigree) a realistic target is **~5% median volume error**, putting **density within ~5–8%**. Caveat: even then, adjacent karat bands overlap, so this is a **screening** tool (catches gross fakes), not a lab-grade karat assay.
+Segmentation is already **0.92 IoU on real gold** and near its ceiling — more data there mainly buys robustness on new object types. **Volume** is the lever that scales: today's **~8% median (11% mean) on a new object** comes from only **12 real shapes**; re-scanning an *enrolled* piece is already **~2%**. With **30–50 more real shapes** a realistic target is **~5% on new objects**, putting **density within ~5%**. Caveat: even then, adjacent karat bands overlap, so this is a **screening** tool (catches gross plated/hollow fakes), not a lab-grade karat assay.
 
 ### Q3. How much would the hardware cost?
 - **Dev/training rig:** RTX 5060 ~**$300–350**; full desktop ~**$900–1,500** — one machine renders *and* trains.
@@ -73,15 +73,15 @@ Incremental branch cost is **tens to low-hundreds of dollars**, vs **$15k–40k 
 ### Q4. What are the shortcomings? (blunt)
 1. **Tungsten cores pass** — density can't tell tungsten (19.25) from gold (19.3). Fundamental to any density method.
 2. **Concave / big-hole geometry over-carves** — a hole-ring was 66% off; chains/filigree are out of scope for v1.
-3. **Sim-to-real unproven** — all validation so far is synthetic.
+3. **Compact dense pieces** (coins) carry a wider volume error — visual-hull → volume is ambiguous for solid convex shapes.
 4. **Small items abstain** — sub-0.1 cm³ pieces hit voxel-resolution limits and are honestly flagged LOW CONFIDENCE.
-5. **Small real dataset** — 9 shapes; long-tail generalization unproven.
+5. **Small real dataset** — 12 real shapes so far; long-tail generalization still thin (sim-to-real itself is now validated).
 
 ### Q5. How can it be improved?
 More real + matched-procedural shapes → correction toward ~5%; **fuse a cheap eddy-current probe** to close the tungsten blind spot (highest-value add); validate the metric path on machined known-size objects; adaptive/finer voxels for small items; a motorized turntable + more camera angles in the station to remove residual occlusions.
 
 ### Q6. Why synthetic — won't it fail on real photos?
-That risk is exactly why the net predicts **silhouettes, not RGB** — an outline is far more domain-invariant than the look of shiny gold — plus heavy **domain randomization**. Honest position: validated on synthetic hold-outs, with real-photo validation (on known-size objects first) explicitly on the roadmap.
+That risk is exactly why the net predicts **silhouettes, not RGB** — an outline is far more domain-invariant than the look of shiny gold — plus heavy **domain randomization**. And it's no longer just a hope: we **validated on 12 real gold objects** and segmentation held at **0.921 IoU on real phone photos** (from a 0.959 synthetic ceiling). Sim-to-real is confirmed for the mask path.
 
 ### Q7. Why not just use an XRF gun?
 XRF is $15k–40k, reads only a thin **surface** layer (thick plating can fool it), and needs trained handling. Ours is cheap, non-destructive, and **whole-object** — density reflects the interior, catching hollow/cored fakes surface-XRF can miss. It's a fast, low-cost first-line screen.
@@ -96,4 +96,4 @@ XRF is $15k–40k, reads only a thin **surface** layer (thick plating can fool i
 A fake must match **both** the measured volume *and* the declared-karat density — impossible for a base metal without adding mass it doesn't have. The realistic evasion is a **tungsten core** (matches density), the known blind spot we'd close with a conductivity probe. A bad capture yields LOW CONFIDENCE, not a false PASS.
 
 ### Q11. Biggest risk to the project?
-The **sim-to-real gap on segmentation** — if real gold segments worse than our synthetic hold-outs, volume degrades. Mitigated by the mask-only design + domain randomization, with a concrete, cheap validation plan. It's the one thing that needs empirical confirmation; everything else has a known engineering fix.
+Previously it was the **sim-to-real gap** — and we've now retired that risk: real gold segments at 0.921 IoU. The remaining risk is the **small real dataset** — 12 shapes, so a novel object far from those (e.g. a very compact coin) can carry more volume error. The fix is purely more real captures, and the density gate is wide enough that gross fakes still fail regardless.
