@@ -1,0 +1,160 @@
+# Gaussian Splatting for Metric Volume of Small Specular Gold Jewelry (6-7 calibrated views)
+
+Bottom line (researcher's synthesis, detailed below): No published Gaussian-splatting (GS) method was found that has been validated for metric volume of small specular metal objects from 6-7 views. The best dense-view surface-GS methods reach ~0.5-0.8 mm Chamfer on DTU (49+ Lambertian-ish views), the best 3-view sparse-GS methods reach ~0.9-1.05 mm, and the reflective-GS methods are all evaluated with ~100 views. Combining all three conditions (sparse + specular + tiny) is untested in the literature. For 0.8 mm-thick coins, a 5% volume target needs roughly 0.04 mm top-surface height accuracy, which is far below anything reported. GS is most plausibly useful as a 2.5D height-above-board-plane estimator that adds to (not replaces) the existing visual hull plus regressor.
+
+## 1. Surface-oriented GS (2DGS, GOF, PGSR, RaDe-GS, SuGaR, Gaussian Surfels, 2025-2026 successors): mesh extraction and DTU Chamfer accuracy
+
+### Takeaway
+On dense DTU (masked object scans), surface-GS methods report mean Chamfer distance (CD) of about 0.52-0.80 mm (PGSR 0.52, GausSurf 0.52, RaDe-GS ~0.69, GOF 0.74, 2DGS 0.80), against 1.33 mm for SuGaR and 1.96 mm for vanilla 3DGS. Almost all of them get the mesh by rendering per-view depth, running TSDF fusion and then marching cubes. Watertightness is not guaranteed and is not evaluated, and specular or metallic surfaces are an acknowledged failure mode that leaves holes.
+
+### Cited Findings
+- **PGSR DTU table (mean CD mm, time):** VolSDF 0.86 (>12 h), NeuS 0.84 (>12 h), Neuralangelo 0.61 (>128 h), SuGaR 1.33 (1 h), 2DGS 0.80 (0.32 h), GOF 0.74 (2 h), PGSR 0.52 (0.5 h). — [PGSR, arXiv 2406.06521](https://arxiv.org/html/2406.06521)
+- **PGSR Tanks & Temples mean F1:** Neuralangelo 0.50, SuGaR 0.19, 2DGS 0.32, GOF 0.46, PGSR 0.52 (0.75 h). — [PGSR](https://arxiv.org/html/2406.06521)
+- PGSR mesh extraction: render depth for each training view, build a TSDF with TSDF fusion, then extract the mesh with marching cubes. On Tanks & Temples, pixels whose ray-to-normal angle exceeds 80° are filtered out. — [PGSR](https://arxiv.org/html/2406.06521)
+- PGSR limitations: the method "does not consider scenarios involving reflective surfaces or mirrors". Its supplement says single-view regularization "tends to create holes on highly specular metallic objects". — [PGSR](https://arxiv.org/html/2406.06521)
+- **2DGS DTU table (mean CD mm, time):** NeRF 1.49 (>12 h), VolSDF 0.86, NeuS 0.84, 3DGS 1.96 (11.2 min), SuGaR 1.33 (~1 h), 2DGS-15k 0.83 (5.5 min), 2DGS-30k 0.80 (10.9 min). Images were downsampled to 800x600. — [2DGS, arXiv 2403.17888](https://arxiv.org/html/2403.17888v3)
+- 2DGS mesh extraction: TSDF fusion of rendered depth maps in Open3D, voxel size 0.004 and truncation 0.02 in normalized scene units. Median depth beats expected (mean) depth, with average CD 0.83 vs 0.94, because expected depth is more sensitive to outliers. — [2DGS](https://arxiv.org/html/2403.17888v3)
+- 2DGS limitations: "we assume surfaces with full opacity and extract meshes from multi-view depth maps", and the method "tends to create holes in areas with high light intensity". Gold highlights fall into this case. — [2DGS](https://arxiv.org/html/2403.17888v3)
+- **RaDe-GS** reports about 0.69 mm CD on DTU after roughly 5-minute training, comparing against Neuralangelo 0.61, GOF 0.74 and 2DGS 0.80. This comes from a search-result excerpt of the paper; the full table was not opened. — [RaDe-GS, arXiv 2406.01467](https://arxiv.org/html/2406.01467v1)
+- **GausSurf (2024-11)** reports DTU CD 0.52 for its method, and lists PGSR at 0.53 (36 min) and 2DGS at 0.80 (18.8 min). These figures come from a search-result excerpt. Note that PGSR's own paper reports 0.52. — [GausSurf, arXiv 2411.19454](https://arxiv.org/html/2411.19454v1)
+- **2D-SuGaR (arXiv 2605.00569, 1 May 2026)** adds monocular depth and normal priors to 2DGS, plus depth-guided initialization and clustering-based pruning of degenerate Gaussians. It claims "state-of-the-art results in mesh reconstruction" on DTU. A search excerpt attributes a CD of about 0.67 to a 2026 2DGS-improvement paper that is likely this one; this was not verified in the paper body. — [2D-SuGaR abstract](https://arxiv.org/abs/2605.00569)
+- GSurf (2024-11) learns an SDF with direct Gaussian supervision and reports CD and normal consistency on DTU. The number was not captured. — [GSurf, arXiv 2411.15723](https://arxiv.org/html/2411.15723v3)
+- The SparseSurf 3-view table (see Q2) also shows how dense-oriented methods degrade when views are removed. With 3 large-overlap views: 3DGS 3.54, Gaussian Surfels 4.06, 2DGS 1.69, PGSR 1.82 mm. — [SparseSurf, arXiv 2511.14633](https://arxiv.org/html/2511.14633v1)
+
+### Inferences
+- The dense-DTU ranking among GS methods is PGSR ≈ GausSurf (~0.52) < RaDe-GS (~0.69) < GOF (0.74) < 2DGS (0.80) < SuGaR (1.33) < 3DGS (1.96). Implicit-SDF Neuralangelo (0.61) costs more than 100× the compute.
+- DTU CD is the average of accuracy and completeness, so it is an *unsigned* mean distance and says little about signed volume bias. Volume error is driven by systematic offset × surface area, such as TSDF thickening or mask dilation.
+- DTU CD is measured in absolute mm on objects that are much larger than jewelry and imaged with several dozen views. Exact DTU object sizes and pixel footprints were not verified here. Carrying "0.5-0.8 mm" over to a 20 mm ring or a 0.8 mm-thick coin is not meaningful without normalizing by pixel footprint and view count. Our capture has ~0.1 mm/px (estimate: ~70° phone FOV at 27.5 cm across 4000 px gives ~0.095 mm/px), so DTU-level CD would amount to 5-8 px of error for us.
+- TSDF plus marching cubes yields a closed surface only if the TSDF volume is bounded and unobserved space is handled, for example by initializing to "outside", carving with masks, and clamping at the board plane. The never-seen bottom faces of items lying flat must be closed explicitly. The ChArUco plane (z = 0) gives a natural lid. Volume then comes from the signed-tetrahedron (divergence-theorem) sum on the closed mesh.
+- TSDF voxel size has to be set in metric units well below the 0.4 mm hull voxel, around 0.05-0.1 mm, to resolve a 0.8 mm coin. The default 2DGS setting of 0.004 normalized units is scene-scale dependent.
+
+### Gaps
+- Gaussian Surfels' own dense DTU CD (often quoted as ~0.88 mm) was not verified in this session.
+- GOF's tetrahedral / marching-tetrahedra extraction details and watertightness, and SuGaR's Poisson extraction, were not verified from primary sources in this session.
+- 2025-2026 dense-surface successors such as MILo and QGS were not checked. Exact DTU numbers for 2D-SuGaR were not confirmed.
+- No paper found reports *volume* error or signed bias for any surface-GS method on DTU or any other benchmark.
+
+## 2. Sparse-view GS (FSGS, DNGaussian, SparseGS, CoR-GS, InstantSplat/MASt3R, LoopSparseGS, 2025-2026): performance with 3-8 views and geometric accuracy
+
+### Takeaway
+On DTU with 3 views, generic sparse-view NVS-oriented GS has poor geometry (DNGaussian 5.13 mm, CoR-GS 2.50 mm). Sparse-view *surface* GS methods from 2025-2026 reach 0.89-1.37 mm (SparseSurf 0.89/1.05, FatesGS 0.92/1.37, Sparse2DGS 1.13), which is roughly 1.7-2× worse than dense PGSR. They train in 10-16 minutes. All of these results are on textured, mostly Lambertian DTU objects with narrow-baseline frontal views. None have been shown on specular objects.
+
+### Cited Findings
+- **SparseSurf (AAAI 2026, arXiv 2511.14633), DTU 3-view little-overlap (PixelNeRF split), mean CD:** COLMAP 2.61, SparseNeuS-ft 3.34, VolRecon 3.02, UFORecon 1.40, NeuS 4.28, VolSDF 4.26, MonoSDF 1.86, NeuSurf 1.35, **DNGaussian 5.13**, **CoR-GS 2.50**, Binocular3DGS 2.71, 2DGS 2.52, PGSR 3.97, FatesGS 1.37, **SparseSurf 1.05**. — [SparseSurf](https://arxiv.org/html/2511.14633v1)
+- **SparseSurf, DTU 3-view large-overlap (SparseNeuS split), mean CD:** COLMAP 1.52, TransMVSNet 1.35, SparseNeuS-ft 1.27, VolRecon 1.38, ReTR 1.17, C2F2NeuS 1.11, GenS-ft 1.03, UFORecon 0.99, NeuS 4.00, VolSDF 3.41, MonoSDF 2.93, NeuSurf 0.99, 3DGS 3.54, Gaussian Surfels 4.06, 2DGS 1.69, PGSR 1.82, **FatesGS 0.92**, **Sparse2DGS 1.13**, **SparseSurf 0.89**. — [SparseSurf](https://arxiv.org/html/2511.14633v1)
+- SparseSurf training on a single RTX 3090 with 7000 iterations: NeuSurf 14 h, FatesGS 14 min, Sparse2DGS 10 min, SparseSurf 16 min. The stated limitation: "in the case of sparse-view, occlusion problems are inevitable, and surface reconstruction may fail in these regions." CD is computed with the official DTU script; whether masks are applied is not stated. — [SparseSurf](https://arxiv.org/html/2511.14633v1)
+- FatesGS (AAAI 2025) observes that GS surface methods "require dense input views" and that quality "significantly degrades with sparse views". — [FatesGS, arXiv 2501.04628](https://arxiv.org/html/2501.04628v1)
+- Sparse2DGS uses DTU views 23, 24 and 33 on 15 scenes and is evaluated with the official Chamfer code. — [Sparse2DGS, arXiv 2504.20378](https://arxiv.org/pdf/2504.20378)
+- SparSplat, a generalizable 2DGS method, notes that it could not reproduce the Chamfer metrics originally reported by UFORecon. Reported sparse-view numbers are therefore not always reproducible. — [SparSplat, arXiv 2505.02175](https://arxiv.org/pdf/2505.02175)
+- SparseNeuS-type methods need large-scale pretraining and ground-truth masks at inference. On DTU 3-view, Sparis reports 1.37 mean CD (implicit) and NeuSurf 1.35. — [Sparis, arXiv 2501.01196](https://arxiv.org/pdf/2501.01196)
+- **GaussianObject** reconstructs an object from 4 views. It replaces SfM points, which are often missing at 4 views, with a visual hull from masks, and it trains with color, BCE mask and monocular-depth losses. It reports that later optimization still works with imperfect masks. Its evaluation is NVS-focused. — [GaussianObject, arXiv 2402.10259](https://arxiv.org/pdf/2402.10259)
+- **CADSplat (2026)** finds that the benefit of shape initialization grows as views drop. At 3 views, a CAD-shape initialization beat a sphere start by about 1.4 dB PSNR and improved silhouette IoU. — [CADSplat, arXiv 2609.18473](https://arxiv.org/pdf/2609.18473)
+
+### Inferences
+- With 6-7 views covering a 45° ring plus a top view, our capture has *more* views and a *wider* angular spread than the DTU 3-view protocols. The views are not narrow-baseline frontal. Sparse-view surface GS (SparseSurf, FatesGS, Sparse2DGS) would be the right family to try, and gsplat-based 2DGS with depth and normal priors is the practical base.
+- DTU sparse-view gains rely heavily on multi-view feature or photometric consistency (FatesGS uses depth-feature consistency) and on monocular priors. On mirror-like gold both are unreliable (see Q3), so the 0.9-1.4 mm DTU figures should be treated as optimistic upper bounds on quality for gold.
+- NVS-oriented sparse methods such as DNGaussian and CoR-GS produce geometry 2.5-5× worse than surface-oriented ones. They should not be used for volume.
+
+### Gaps
+- No DTU 3-view Chamfer figures were found for FSGS, SparseGS, LoopSparseGS or InstantSplat in the tables retrieved. InstantSplat (MASt3R init) reports pose and NVS metrics; no Chamfer number was found.
+- No sparse-view GS paper reports volume error, and none report results on specular or metallic objects.
+
+## 3. Reflective/specular GS (GaussianShader, 3DGS-DR, Ref-Gaussian, GS-ROR, Ref-GS, GlossyGS, 3iGS, 2025-2026): metallic objects, required view counts, sparse-view capability
+
+### Takeaway
+Reflective-GS methods do improve normals and geometry on shiny objects, but they are all evaluated on dense synthetic captures: Shiny Blender has 100 training views per object, and Glossy Synthetic / NeRO and StanfordORB are also dense. Even the best Gaussian methods still trail SDF-based NeRO on geometry (Glossy Blender Chamfer-L1 GS-2DGS 0.0068 vs NeRO 0.0042). No reflective GS method was found that targets or evaluates sparse views (<10). Vanilla 3DGS is documented to reconstruct mirror reflections as fake geometry *behind* the surface.
+
+### Cited Findings
+- **Shiny Blender** (from Ref-NeRF) has 6 glossy objects, each with 100 training and 200 test images at 800×800. — [Ref-NeRF, arXiv 2112.03907](https://arxiv.org/pdf/2112.03907)
+- **Ref-Gaussian (Reflective Gaussian Splatting, ICLR 2025)**, normal MAE in its Table 2: ENVIDR 2.74, GaussianShader 7.00, 3DGS-DR 2.62, Ref-Gaussian 2.15. Training times are 5.84 h, 0.48 h, 0.35 h and 0.58 h respectively, at 1, 28, 251 and 122 FPS. Removing the 2DGS backbone raises MAE to 4.45. — [Ref-Gaussian, arXiv 2412.19282](https://arxiv.org/html/2412.19282)
+- Ref-Gaussian Glossy-Blender NVS: PSNR 30.33 vs NeRO 29.73 vs NeuS 27.86. It extracts a mesh by TSDF fusion every 3000 steps for inter-reflection ray tracing. The authors note that the mesh is hard to extract accurately and that the method may underperform on non-specular scenes. No Chamfer distance is reported. — [Ref-Gaussian](https://arxiv.org/html/2412.19282)
+- **GS-ROR (SDF-prior-guided GS)**, Shiny Blender normal MAE (mean): GS-IR 23.99, RelightGS 19.81, GaussianShader 10.93, GS-ROR 7.23. Training time is NeRO 12 h, TensoSDF 6 h, GaussianShader 0.5 h, GS-IR 0.5 h, GS-ROR ~1.5 h. The paper states that "3DGS imposes no geometry constraint while optimizing, leading to noisy depth and normal". — [GS-ROR, arXiv 2406.18544](https://arxiv.org/html/2406.18544v2)
+- **GS-2DGS (June 2025)**, a 2DGS-based reflective method with foundation-model depth and normal priors. Its Glossy Blender (NeRO synthetic) average Chamfer-L1 is: TensoSDF 0.0106, **NeRO 0.0042**, GaussianShader 0.0169, GS-IR 0.0553, R3DG 0.0303, **GS-2DGS 0.0068**. On real StanfordORB: GaussianShader 0.0074, GS-IR 0.0139, R3DG 0.0070, GS-2DGS 0.0047. Training times are NeRO 12 h vs GS-2DGS 0.7 h. Units and scale are not stated (normalized scene units). — [GS-2DGS, arXiv 2506.13110](https://arxiv.org/html/2506.13110)
+- GS-2DGS limitations as stated by its authors: it "still trails state-of-the-art SDF-based methods" because Gaussian methods lack geometric constraints, its surfaces are less smooth, and it depends on foundation-model depth and normal pseudo-GT. The fetched per-object table had an alignment glitch on the first row, but the averages above were consistent. — [GS-2DGS](https://arxiv.org/html/2506.13110)
+- Ref-GS (CVPR 2025), a 2DGS directional factorization method, is evaluated on Shiny Blender and Glossy Synthetic. Its Glossy Synthetic average PSNR is 30.59 vs 29.70 for GS-ROR. — [Ref-GS supplement](https://openaccess.thecvf.com/content/CVPR2025/supplemental/Zhang_Ref-GS_Directional_Factorization_CVPR_2025_supplemental.pdf); [Ref-GS, arXiv 2412.00905](https://arxiv.org/pdf/2412.00905)
+- Ref-DGS (2026) lists Ref-Gaussian at 29.61 PSNR on Glossy Synthetic and 34.92 on Shiny Synthetic, and GS-ROR at 28.96 on Glossy Synthetic. It targets dense-view reconstruction. — [Ref-DGS, arXiv 2603.07664](https://arxiv.org/pdf/2603.07664)
+- GlossyGS notes that Glossy Synthetic has no ground-truth normals, so normal error is computed from GT-depth-derived normals. — [GlossyGS, arXiv 2410.13349](https://arxiv.org/pdf/2410.13349)
+- Other 2025 reflective GS work: clay-guided reflective GS (arXiv 2511.21098) uses a dual branch that translates images into clay-like renderings to suppress specular cues and reports better mesh accuracy, with a multi-view setting. Spec-Gloss Surfels (arXiv 2510.02069) is relighting-focused. — [Clay-guided GS](https://www.arxiv.org/pdf/2511.21098); [Spec-Gloss Surfels](https://arxiv.org/abs/2510.02069v1)
+- **Fake geometry behind mirrors:** 3DGS "tends to treat mirror reflections as separate scenes, constructing Gaussian points for them as if they physically exist", which produces floaters behind the mirror. MirrorGaussian and Mirror-3DGS address this only for planar mirrors with an explicit mirror plane. — [MirrorGaussian, arXiv 2405.11921](https://arxiv.org/html/2405.11921v1); [Mirror-3DGS, arXiv 2404.01168](https://arxiv.org/html/2404.01168v2)
+
+### Inferences
+- A flat polished gold coin or bar lying on a printed ChArUco board is a planar mirror that reflects the board's high-contrast pattern. Vanilla or sparse GS will likely place Gaussians at the *virtual image depth below the coin surface*. That biases the top surface downward, or creates sub-board floaters, by an amount comparable to the camera distance geometry, which is far larger than 0.8 mm. This is the opposite sign to the hull's overestimate, so the error is not safely bounded.
+- Reflective GS methods separate view-dependent specular color from geometry by fitting an environment map and BRDF. That fit needs many views sampling the specular lobe (Shiny Blender uses 100). With 6-7 views, the environment and roughness are badly underdetermined, so these methods are not expected to transfer. No evidence was found either way.
+- If GS is tried, capture-side mitigation is likely to matter more than algorithm choice. Options include a diffuse light tent or uniform overcast lighting, matte or low-contrast board regions under the item, and polarization filtering. These are engineering suggestions, not sourced results.
+
+### Gaps
+- No Chamfer numbers on the NeRO real (GlossyReal) set were found for GaussianShader, 3DGS-DR, Ref-Gaussian, GS-ROR, GlossyGS or 3iGS.
+- The view count of the Glossy Synthetic (NeRO) training split was not confirmed; a figure of about 128 is unverified.
+- No sparse-view (<10 views) reflective GS or NeRF method was found in searches.
+
+## 4. Does mask/silhouette supervision reduce GS to a soft visual hull? Can GS recover the thickness of a flat coin seen from top + 45°?
+
+### Takeaway
+With masks alone, yes: a silhouette or BCE mask loss only constrains the region inside the visual hull, and with few views the ambiguous region is large. Mask-based hulls are used mainly as *initialization*, and the photometric term must do the carving. Recovering coin thickness requires photometric parallax of the top surface relative to the board plane between the top and 45° views. That is geometrically feasible in principle on Lambertian texture (~0.04 mm needed, roughly sub-pixel). Gold's moving highlights and mirror reflections make it unreliable, and no paper demonstrates it.
+
+### Cited Findings
+- VisDom (2026) reports that adding a silhouette loss to ZipNeRF at 4 views *lowered* PSNR versus vanilla training, because a few silhouettes leave a large ambiguous region the loss cannot carve away. It proposes a "visible-domain" constraint requiring points to be seen by at least K views, on top of hull carving. — [VisDom, arXiv 2606.20531](https://arxiv.org/html/2606.20531)
+- GaussianObject uses a visual hull from 4 masks as initialization ("excludes implausible Gaussians") plus a BCE mask loss and monocular depth. Geometry beyond the hull comes from the color and depth terms. — [GaussianObject](https://arxiv.org/pdf/2402.10259)
+- SVGS likewise uses a visual hull from contour images and masks as the initial geometry, with a BCE mask loss. — [SVGS, arXiv 2603.28126](https://arxiv.org/pdf/2603.28126)
+- Sparse-view GS surface methods attribute their gains to multi-view geometric and feature consistency, not to masks (SparseSurf, FatesGS). Occluded or unseen regions "may fail". — [SparseSurf](https://arxiv.org/html/2511.14633v1); [FatesGS](https://arxiv.org/html/2501.04628v1)
+- Gaussian methods reconstruct specular highlights as holes (2DGS, PGSR) and reflections as geometry behind mirrors (MirrorGaussian). — [2DGS](https://arxiv.org/html/2403.17888v3); [PGSR](https://arxiv.org/html/2406.06521); [MirrorGaussian](https://arxiv.org/html/2405.11921v1)
+
+### Inferences
+- **Why the hull fails on coins (consistent with the 3.2-3.7× overestimate).** A top view says nothing about height. Each 45° silhouette of a disk of radius R is a cone that, intersected over about 5 azimuths, leaves a polygonal "tent" whose apex height scales with R·tan(45°) ≈ R. For a 20 mm coin that is a tent several mm tall over a true 0.8 mm. Adding a mask loss to GS keeps every hypothesis inside this tent equally valid, so GS plus masks alone is a soft visual hull.
+- **Coin error budget.** A 5 g 24K coin (ρ = 19.32 g/cm³) has V ≈ 0.259 cm³. At 0.8 mm thick that is about 324 mm² of face area (Ø ≈ 20.3 mm). Volume error ≈ face area × top-height error, so 0.04 mm gives about 5%, 0.08 mm about 10%, and 0.1 mm about 12.5%. A lateral rim error contributes only about 51 mm² × δ (0.1 mm gives about 2%). Thickness is therefore everything.
+- **Is 0.04 mm attainable photometrically?** At about 0.1 mm/px, the 0.8 mm rim projects to about 0.57 mm (~6 px) in a 45° view. Triangulating a top-surface feature between the top and a 45° view gives height σ ≈ (pixel σ × 0.1 mm)/sin 45° ≈ 0.14 mm per px of matching error. Sub-0.3 px matching would be needed, which is plausible for well-textured matte embossing and implausible for specular gold, where highlights and reflected board texture shift by many pixels between views. The engraved and embossed relief does help, because relief edges are partly view-consistent features, but only if highlights are suppressed at capture.
+- **The rim may be a better signal than the top texture.** The visible rim or side band in 45° views directly encodes thickness (~6 px). A silhouette hull ignores it because it lies inside the silhouette. GS with a well-modeled appearance could exploit it, but a dedicated edge or rim measurement in the 45° images may be simpler and more robust than full GS.
+- **Recommended GS usage, if any:** constrain the problem to 2.5D. Fix the board plane at z = 0 from ChArUco, initialize Gaussians inside the hull, and render a top-view depth map from 2DGS/PGSR. Compute volume as ∫(plane depth − rendered depth) over the top-view mask. For bangles and rings with rounded cross-sections, a height field overestimates by a near-constant factor (a circular wire gives a 4/π ≈ 1.27× bounding-rectangle ratio), which the existing regressor can absorb.
+- For bangles, which the hull overestimates 4-4.8×, the issue is analogous: the wire height and inner-wall position are unconstrained by 45° silhouettes. GS helps only if the wire top surface is photometrically matchable.
+
+### Gaps
+- No paper was found that measures thickness or height recovery of thin flat objects (coins, plates) with GS or NeRF from oblique plus top views.
+- No quantitative study was found of mask-loss-only GS versus visual-hull volume.
+
+## 5. Practical: Windows + Blackwell (sm_120) support, VRAM, licenses
+
+### Takeaway
+gsplat (Apache-2.0) is the only permissively licensed, maintained rasterizer with official Windows build instructions. Its unreleased v1.6.0 on main adds "improved CUDA 12.8 and 13.2 build compatibility" and needs PyTorch 2.7+, but Blackwell and sm_120 are not explicitly listed. The Inria 3DGS code and forks built on it are research and evaluation only, which is a problem for a commercial gold-loan system. Blackwell needs CUDA ≥12.8 and PyTorch ≥2.7 (cu128) wheels. Windows sm_120 extension builds have recurring toolchain issues.
+
+### Cited Findings
+- **gsplat:** Apache-2.0. The latest tag is v1.5.3 (news items dated May 2025). v1.6.0 is unreleased ("Changes on main since the v1.5.3 tag (not yet on PyPI)"), requires PyTorch 2.7+, and lists "improved CUDA 12.8 and 13.2 build compatibility" and CUDA 13 support. It provides "pre-compiled wheels for both linux and windows on certain python-torch-CUDA combinations". It supports 3DGUT, MCMC and other features. It claims "up to 4x less GPU memory with up to 15% less time" than the official implementation, with identical PSNR, SSIM, LPIPS and Gaussian count. Blackwell and sm_120 are not mentioned. — [gsplat GitHub](https://github.com/nerfstudio-project/gsplat)
+- **gsplat Windows guide:** requires Visual Studio Build Tools (MSVC 143, or MSVC 142 if that fails). The PyPI wheel has no CUDA binaries and JIT-compiles on first import, which requires `cl.exe` on PATH. The source install (`pip install --no-binary=gsplat gsplat --no-cache-dir`) compiles at install time. Prebuilt wheels are at `docs.gsplat.studio/whl` with tags like `pt20cu118`. No architecture or Blackwell notes. — [gsplat INSTALL_WIN.md](https://raw.githubusercontent.com/nerfstudio-project/gsplat/main/docs/INSTALL_WIN.md)
+- **PyTorch on Blackwell:** a PyTorch forum reply says Blackwell has been supported on Linux and Windows since 2.7.0 via CUDA 12.8 builds. Other Windows users still report sm_120 errors, such as ptxas "sm_120 is not defined for option 'gpu-name'", which indicates a toolchain or nvcc mismatch. — [PyTorch forum: sm120 support](https://discuss.pytorch.org/t/pytorch-support-for-sm120/216099); [PyTorch forum: RTX 5070 Ti ptxas error](https://discuss.pytorch.org/t/rtx-5070-ti-blackwell-pytorch-nightly-triton-still-getting-sm-120-is-not-defined-for-option-gpu-name-error/220460)
+- On Windows, building CUDA extensions for an RTX 5060 Ti failed with "Unsupported gpu architecture 'compute_sm_120'" on an older toolkit. sm_120 requires CUDA 12.8+, and CUDA 13.0 has had Windows path and flag-escaping build issues in some extensions. — [llama.cpp issue #20195](https://github.com/ggml-org/llama.cpp/issues/20195); [SageAttention issue #262](https://github.com/thu-ml/SageAttention/issues/262); [NVIDIA Blackwell migration guide](https://forums.developer.nvidia.com/t/software-migration-guide-for-nvidia-blackwell-rtx-gpus-a-guide-to-cuda-12-8-pytorch-tensorrt-and-llama-cpp/321330)
+- **Inria 3DGS license:** use "for research and/or evaluation purposes only". "THE USER CANNOT USE, EXPLOIT OR DISTRIBUTE THE SOFTWARE FOR COMMERCIAL PURPOSES" without prior consent of Inria and MPII. The commercial contact is stip-sophia.transfert@inria.fr. Derivative works remain bound by it. — [Inria gaussian-splatting LICENSE.md](https://raw.githubusercontent.com/graphdeco-inria/gaussian-splatting/main/LICENSE.md)
+
+### Inferences
+- For a commercial fraud-screening product, research code built on the Inria rasterizer is likely not deployable without an Inria license, because "derivative works" stay bound. That probably covers official 2DGS, GOF, PGSR, RaDe-GS and most reflective-GS repos, but each repo's license still needs checking. Re-implementing the chosen surface method on gsplat (Apache-2.0) avoids this.
+- A practical Windows recipe is PyTorch ≥2.7 cu128, CUDA toolkit ≥12.8, VS 2022 Build Tools, and `TORCH_CUDA_ARCH_LIST=12.0` with a gsplat source build, using main or v1.6.0 for the CUDA 12.8 fixes. WSL2 is a fallback if the MSVC build fails. This recipe is unverified on an RTX 5060 laptop.
+- VRAM: object-scale scenes (a few cm, cropped around the ChArUco ROI) typically need well under 1M Gaussians. With gsplat's memory savings, 8 GB should suffice if 4K images are cropped to the object ROI or downsampled. No numbers were found to confirm this.
+
+### Gaps
+- No gsplat GitHub issue or release note explicitly confirming sm_120 or RTX 50 Windows support was found. Prebuilt Windows wheels for cu128 or torch 2.7+ were not confirmed.
+- Licenses of the 2DGS, GOF, PGSR, RaDe-GS, Ref-Gaussian, GS-2DGS and SparseSurf repos were not individually checked.
+- nerfstudio's Windows and Blackwell status was not checked.
+- No measured VRAM figures for small-object GS training were found.
+
+## 6. Published use of GS/NeRF for jewelry, metal parts, or volume measurement (food volume, industrial metrology), with volume-error numbers
+
+### Takeaway
+No jewelry-specific or gold-specific GS or NeRF reconstruction work was found. Volume-from-GS is explicitly described as having "no established, publicly released methods". Food-volume pipelines reach about 2-13% error, mostly with point-cloud or NeuS-style methods on much larger, diffuse objects (tens to hundreds of cm³) and with more views. Industrial metrology studies flag reflective and metallic "non-collaborative" surfaces as the hard case.
+
+### Cited Findings
+- A 2026 preprint on counting stacked industrial objects states there are "no established, publicly released methods" for volume computed directly from 3DGS. A convex hull over splat centers "results in a significant volume overestimation", and an alpha-concave hull is "highly sensitive" to α. Their method's MAE was 0.0455 vs 0.1847 for the convex hull, self-reported on their own data. — [Automated Counting of Stacked Objects, arXiv 2603.15470](https://arxiv.org/pdf/2603.15470)
+- Food volume: VolE, a point-cloud method rather than GS, reports 2.22% MAPE. In the same paper, VolETA (NeuS-based) reconstructs a cake at 186.62 cm³ vs 173.13 cm³ ground truth, about 7.8% over. — [VolE, arXiv 2505.10205](https://arxiv.org/html/2505.10205v1)
+- Egocentric stereo food-volume estimates were within 13% for three low-volume items. A monocular multi-food method (MDMS) reports MAPE 0.21. — [Reference-free egocentric stereo, arXiv 2610.12735](https://arxiv.org/pdf/2610.12735); [Implicit-Scale multi-food, arXiv 2602.13041](https://arxiv.org/pdf/2602.13041)
+- VolTex combines text-guided segmentation with neural surface reconstruction for food volume. The error number was not captured. — [VolTex, arXiv 2506.02895](https://arxiv.org/html/2506.02895v1)
+- Scale matters: METRIC-GS reports a 27% error from a floor-to-ceiling heuristic and 35-71% from metric-depth alignment when estimating 3DGS metric scale indoors. This does not apply here because ChArUco gives metric poses, but it shows scale must come from calibration. — [METRIC-GS, arXiv 2611.06020](https://arxiv.org/pdf/2611.06020)
+- A 2026 ISPRS cultural-heritage comparison finds that standard GS "excels in visualisation" but is "plagued by a high rate of noise when converted to point clouds" for detailed objects. — [ISPRS Archives XLIX-B2-2026-1355](https://isprs-archives.copernicus.org/articles/XLIX-B2-2026/1355/2026/isprs-archives-XLIX-B2-2026-1355-2026.pdf)
+- An FBK study in the journal *Metrology* (2025) evaluates NeRF, MVS, monocular depth, GS and generative 3D on "non-collaborative (reflective, transparent, metallic)" industrial surfaces. The PDF returned HTTP 403, so its numbers were not retrieved. A Nottingham/NPL-linked study compares 3DGS with MVS using scale-calibrated point clouds; its numbers were also not retrieved. — [FBK Metrology paper](https://cris.fbk.eu/bitstream/11582/358847/2/metrology-05-00020_compressed.pdf); [Nottingham repository](https://nottingham-repository.worktribe.com/OutputFile/42820904)
+- A manufacturing-domain survey of 3D reconstruction (2026) exists but has no jewelry-specific results. — [3D Reconstruction in Manufacturing, arXiv 2604.28064](https://arxiv.org/pdf/2604.28064)
+
+### Inferences
+- The current system's error (7.75% median, 10.8% mean, p90 25% leave-one-object-out) is already in the same band as the best published food-volume pipelines (about 2-13%). Those pipelines work on objects 100-1000× larger in volume, mostly diffuse, and often with more views. GS is unlikely to beat it outright on gold from 6-7 views without capture changes.
+- The highest-value use of GS here is probably as an *additional feature* for the existing regressor, for example GS-rendered top-surface height above the board plane, or the hull-to-GS volume ratio. It should not replace the hull, so that failures on specular items fall back to the hull-plus-regressor prior.
+- A quick go/no-go experiment is cheap. Run gsplat-2DGS or PGSR-style training (10-30 min per item on 8 GB) with hull initialization, mask loss, a board-plane floor and a top-view depth render on the existing real bangle, ring and coin captures, then compare the signed height error against calipers. If the median coin thickness error exceeds about 0.08 mm (10% volume), GS adds no value over the regressor for coins.
+
+### Gaps
+- No GS or NeRF jewelry, gold or precious-metal reconstruction paper was found.
+- No published volume-error numbers were found for GS on metal parts.
+- No MetaFood (CVPR 2024/2025 workshop) challenge numbers for GS-based entries were retrieved.

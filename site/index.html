@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Lumina — Gold Authentication Station</title>
+  <meta name="description" content="Lumina tells real gold from plated, hollow and under-karat fakes without cutting it: nine calibrated cameras, a printed ChArUco board and a scale turn an item into a measured density.">
+  <meta name="theme-color" content="#f7f4ee">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='22' fill='none' stroke='%23b8862c' stroke-width='7'/%3E%3Crect x='25' y='4' width='14' height='9' rx='3' fill='%23b8862c'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }
+  </script>
+</head>
+<body>
+  <header class="nav" id="nav">
+    <a class="brand" href="#top" aria-label="Lumina, back to top">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="34" r="20" fill="none" stroke="currentColor" stroke-width="6"/><rect x="25" y="6" width="14" height="9" rx="3" fill="currentColor"/></svg>
+      <span>Lumina</span>
+    </a>
+    <nav aria-label="Sections">
+      <a href="#station">Station</a>
+      <a href="#problem">Problem</a>
+      <a href="#density">Density</a>
+      <a href="#pipeline">Pipeline</a>
+      <a href="#results">Results</a>
+      <a href="#research">Research</a>
+    </nav>
+    <a class="nav-cta" href="#density">Try the screen</a>
+  </header>
+
+  <main id="top">
+    <!-- ================================================================ STAGE -->
+    <section class="stage" id="station" aria-label="The Lumina capture station">
+      <div class="stage-sticky">
+        <canvas id="rig" aria-label="Interactive 3D model of the Lumina capture station. Drag to turn it."></canvas>
+        <div class="stage-fallback" hidden>The 3D station needs WebGL, which this browser has turned off.</div>
+        <div class="stage-controls" role="group" aria-label="Model controls">
+          <div class="seg" role="radiogroup" aria-label="Render style">
+            <button type="button" role="radio" aria-checked="true" data-style="studio">Studio</button>
+            <button type="button" role="radio" aria-checked="false" data-style="drawing">Drawing</button>
+          </div>
+          <button type="button" class="pill" id="explodeBtn" aria-pressed="false">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v5M10 13v5M2 10h5M13 10h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><rect x="7.5" y="7.5" width="5" height="5" rx="1" fill="currentColor"/></svg>
+            Explode
+          </button>
+          <button type="button" class="pill" id="replayBtn">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 10a5.5 5.5 0 1 0 1.8-4.1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M4 3.2v3.6h3.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Capture
+          </button>
+        </div>
+        <div class="readout" aria-live="off">
+          <div class="readout-phase"><span class="dot"></span><span id="roPhase">Weighing</span></div>
+          <dl>
+            <div><dt>Weight</dt><dd id="roW">—</dd></div>
+            <div><dt>Views</dt><dd id="roV">0 / 9</dd></div>
+            <div><dt>Density</dt><dd id="roD">—</dd></div>
+          </dl>
+        </div>
+        <div class="drag-hint" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M4 12c0-4.4 3.6-8 8-8s8 3.6 8 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M17 9l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Drag to turn
+        </div>
+      </div>
+
+      <div class="steps">
+        <article class="step step-hero active" data-view="hero">
+          <div class="card hero-card">
+            <p class="eyebrow">Gold authentication station</p>
+            <h1>Lumina</h1>
+            <p class="lede">Tells real gold from plated, hollow and under-karat fakes <em>without cutting it</em>. Weigh the piece, photograph it from nine calibrated angles, and the station measures its true volume, and so its density.</p>
+            <ul class="hero-stats">
+              <li><b>18</b><span>real gold objects tested</span></li>
+              <li><b>7.75%</b><span>median volume error, new piece</span></li>
+              <li><b>1.7%</b><span>re-scanning an enrolled piece</span></li>
+            </ul>
+            <a class="scroll-cue" href="#step-eyes">Scroll the station <span aria-hidden="true">↓</span></a>
+          </div>
+        </article>
+
+        <article class="step" data-view="eyes" id="step-eyes">
+          <div class="card">
+            <p class="step-n">01 · Cameras</p>
+            <h2>Nine calibrated eyes</h2>
+            <p>One camera looks straight down, four sit on a 45° ring and four on a low ring near 20°. Each photo's silhouette is a stencil; the volume that survives all nine stencils is the piece's <b>visual hull</b>, in real millimetres.</p>
+            <dl class="spec">
+              <div><dt>Nadir</dt><dd>1 × 90°</dd></div>
+              <div><dt>Upper ring</dt><dd>4 × 45°</dd></div>
+              <div><dt>Low ring</dt><dd>4 × ~20°</dd></div>
+            </dl>
+          </div>
+        </article>
+
+        <article class="step" data-view="low">
+          <div class="card">
+            <p class="step-n">02 · Low ring</p>
+            <h2>The low ring sees thickness</h2>
+            <p>From above, a 1.5&nbsp;mm coin and a lens several millimetres tall throw the same outline. On our real top-and-45° captures, the carved hulls of the bar and both coins came out <b>about 3× too large</b>. A camera close to the board plane sees the edge itself, so the thickness is measured, not guessed.</p>
+          </div>
+        </article>
+
+        <article class="step" data-view="board">
+          <div class="card">
+            <p class="step-n">03 · Board &amp; turntable</p>
+            <h2>A printed page sets the scale</h2>
+            <p>The piece rests on a ChArUco board with 24.2&nbsp;mm squares. Its corners give every camera's focal length and position in millimetres, so no calibration rig is needed. A servo turntable indexes the board in 72° steps between passes.</p>
+            <dl class="spec">
+              <div><dt>Square</dt><dd>24.2 mm</dd></div>
+              <div><dt>Index</dt><dd>72°</dd></div>
+              <div><dt>Pose</dt><dd>per photo</dd></div>
+            </dl>
+          </div>
+        </article>
+
+        <article class="step" data-view="dome">
+          <div class="card">
+            <p class="step-n">04 · Diffuse dome</p>
+            <h2>Even light, clean outlines</h2>
+            <p>Polished gold is a mirror: under a single lamp, its edges disappear into glare. The diffuse shell and its LED edge strips wrap the piece in soft, even light, so the segmentation network sees outlines instead of reflections.</p>
+          </div>
+        </article>
+
+        <article class="step" data-view="desk">
+          <div class="card">
+            <p class="step-n">05 · Scale &amp; compute</p>
+            <h2>Weight in, density out</h2>
+            <p>The scale reads the weight to a hundredth of a gram. A small GPU box segments the nine photos, carves the hull, corrects it to a true volume and screens the density against the declared karat in a few seconds. Every mask is on screen for the appraiser.</p>
+            <dl class="spec">
+              <div><dt>Example</dt><dd>22K ring</dd></div>
+              <div><dt>Density</dt><dd>17.6 g/cm³</dd></div>
+              <div><dt>22K band</dt><dd>17.30–18.00</dd></div>
+            </dl>
+          </div>
+        </article>
+
+        <article class="step" data-view="explode">
+          <div class="card">
+            <p class="step-n">06 · Assembly</p>
+            <h2>How it stacks</h2>
+            <p>Crown and nadir camera, the 45° ring on four ribs, the diffuser shell, the turntable on its bearing, and the low ring on posts from the deck: one plinth, Ø700 × 600&nbsp;mm.</p>
+            <p class="note">The station is the production form of our capture. The accuracy figures on this page come from phone photos on the same printed board.</p>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ============================================================== PROBLEM -->
+    <section class="section" id="problem">
+      <div class="wrap">
+        <p class="eyebrow">The problem</p>
+        <h2 class="display">Gold loans run on trust in the collateral.</h2>
+        <p class="section-lede">The appraiser must confirm a pledged piece is real gold, and it is the borrower's property, returned on repayment. So nothing destructive: no cutting, no acid, no drilling. Fraud is layered, and today's branch tools each miss part of it.</p>
+
+        <div class="fraud-grid">
+          <article class="fraud reveal">
+            <div class="fraud-visual" aria-hidden="true"><svg viewBox="0 0 120 80"><ellipse cx="60" cy="44" rx="40" ry="22" fill="#e7dcc6"/><ellipse cx="60" cy="40" rx="40" ry="22" fill="none" stroke="#c99a45" stroke-width="5"/><ellipse cx="60" cy="40" rx="34" ry="17" fill="#cfc3aa"/></svg></div>
+            <h3>Plated base metal</h3>
+            <p>A gold skin over brass. Brass is about 8.5&nbsp;g/cm³, half of 22K gold.</p>
+          </article>
+          <article class="fraud reveal">
+            <div class="fraud-visual" aria-hidden="true"><svg viewBox="0 0 120 80"><rect x="22" y="18" width="76" height="44" rx="10" fill="none" stroke="#c99a45" stroke-width="6"/><rect x="34" y="28" width="52" height="24" rx="5" fill="none" stroke="#d9cfbd" stroke-width="2" stroke-dasharray="3 4"/></svg></div>
+            <h3>Hollow or filled</h3>
+            <p>Right look, right size, far too little metal inside.</p>
+          </article>
+          <article class="fraud reveal">
+            <div class="fraud-visual" aria-hidden="true"><svg viewBox="0 0 120 80"><text x="60" y="52" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="26" fill="#a8781f">18K</text><path d="M30 60h60" stroke="#d9cfbd" stroke-width="2"/><text x="60" y="74" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" fill="#7a7468">declared 22K</text></svg></div>
+            <h3>Under-karat</h3>
+            <p>Lower purity declared as higher. Density sits in the wrong band.</p>
+          </article>
+          <article class="fraud reveal">
+            <div class="fraud-visual" aria-hidden="true"><svg viewBox="0 0 120 80"><rect x="24" y="16" width="72" height="48" rx="6" fill="#e9d7a8"/><rect x="40" y="28" width="40" height="24" rx="3" fill="#8f9399"/></svg></div>
+            <h3>Tungsten core</h3>
+            <p>19.25&nbsp;g/cm³ against gold's 19.32. Density alone cannot see it, so we say so.</p>
+          </article>
+          <article class="fraud reveal">
+            <div class="fraud-visual" aria-hidden="true"><svg viewBox="0 0 120 80"><circle cx="40" cy="40" r="18" fill="none" stroke="#c99a45" stroke-width="5"/><circle cx="82" cy="40" r="18" fill="none" stroke="#b9b2a4" stroke-width="5"/><path d="M58 32h8m0 0l-3-3m3 3l-3 3M66 48h-8m0 0l3-3m-3 3l3 3" stroke="#7a7468" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg></div>
+            <h3>Custody swap</h3>
+            <p>Real gold pledged, a look-alike returned. Only a record of the exact piece catches it.</p>
+          </article>
+        </div>
+
+        <div class="compare reveal">
+          <table>
+            <caption class="sr-only">How branch methods compare</caption>
+            <thead><tr><th scope="col">Method</th><th scope="col">Reads</th><th scope="col">Cost at a branch</th><th scope="col">Remembers the piece</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Touchstone</th><td>The outer layer, by eye</td><td>Low, skill-dependent</td><td>No</td></tr>
+              <tr><th scope="row">XRF gun</th><td>A thin surface layer</td><td>₹8–35 lakh</td><td>No</td></tr>
+              <tr><th scope="row">Manual specific gravity</th><td>Whole object</td><td>Low, slow and error-prone</td><td>No</td></tr>
+              <tr class="us"><th scope="row">Lumina</th><td>Whole object, by density</td><td>Station + shared GPU</td><td>Yes, 3D fingerprint</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================== DENSITY -->
+    <section class="section section-tint" id="density">
+      <div class="wrap two-col">
+        <div>
+          <p class="eyebrow">The physics</p>
+          <h2 class="display">Density is the tell.</h2>
+          <p class="section-lede">Gold is unusually dense. A fake weighs far too little for its size, so if you know an irregular piece's true volume, weight divided by volume settles it. This is the station's own screening rule, running live in your browser.</p>
+          <ul class="presets" aria-label="Scenarios">
+            <li><button type="button" data-preset="genuine" class="active">Genuine 22K ring</button></li>
+            <li><button type="button" data-preset="plated">Plated brass, same size</button></li>
+            <li><button type="button" data-preset="hollow">Hollow fake</button></li>
+            <li><button type="button" data-preset="over">Declared 24K, really 22K</button></li>
+            <li><button type="button" data-preset="tungsten">Tungsten core, sold as 24K</button></li>
+          </ul>
+        </div>
+        <div class="calc reveal" aria-labelledby="calcTitle">
+          <h3 id="calcTitle" class="sr-only">Density screen</h3>
+          <div class="calc-inputs">
+            <label>Weight <span class="unit">g</span>
+              <input type="number" id="inW" step="0.01" min="0.01" value="5.51" inputmode="decimal"></label>
+            <label>Measured volume <span class="unit">cm³</span>
+              <input type="number" id="inV" step="0.001" min="0.001" value="0.3128" inputmode="decimal"></label>
+            <label>Declared karat
+              <select id="inK"><option>24K</option><option selected>22K</option><option>18K</option><option>14K</option><option>10K</option></select></label>
+            <label class="range">Volume uncertainty <span class="unit" id="errOut">8%</span>
+              <input type="range" id="inE" min="2" max="25" step="1" value="8"></label>
+          </div>
+          <div class="calc-out">
+            <div class="rho"><span id="rhoVal">17.62</span><small>g/cm³</small></div>
+            <div class="status" id="status"><span class="badge" id="badge">PASS</span><span id="statusText">Consistent with declared 22K</span></div>
+          </div>
+          <div class="scale" id="scale" aria-hidden="true">
+            <div class="scale-track"><div class="scale-band" id="band"></div><div class="scale-err" id="errBar"></div><div class="scale-mark" id="mark"></div></div>
+            <div class="scale-refs" id="refs"></div>
+          </div>
+          <p class="calc-msg" id="calcMsg"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================= PIPELINE -->
+    <section class="section" id="pipeline">
+      <div class="wrap">
+        <p class="eyebrow">How it works</p>
+        <h2 class="display">Geometry does geometry. The network only draws outlines.</h2>
+        <p class="section-lede">Space carving is exact, parameter-free reconstruction on a calibrated board. We learn only the two small pieces that need learning: the silhouette in each photo, and the correction from the rough hull to the true volume.</p>
+
+        <ol class="pipe">
+          <li class="reveal"><span class="pipe-n">1</span><h3>Weigh</h3><p>Weight to 0.01&nbsp;g on the scale.</p></li>
+          <li class="reveal"><span class="pipe-n">2</span><h3>Capture</h3><p>Nine photos; each camera's pose from the board.</p></li>
+          <li class="reveal"><span class="pipe-n">3</span><h3>Segment</h3><p>A U-Net (MiT-B2) outlines the piece in every view.</p></li>
+          <li class="reveal"><span class="pipe-n">4</span><h3>Carve</h3><p>Voxels outside any outline are cut away.</p></li>
+          <li class="reveal"><span class="pipe-n">5</span><h3>Correct &amp; screen</h3><p>Hull → true volume → density → verdict.</p></li>
+        </ol>
+
+        <div class="evidence">
+          <figure class="ev reveal">
+            <img src="assets/img/seg_obj12.jpg" alt="Three panels of a gold coin on the ChArUco board: the photo, the hand-drawn outline in green, and the network's predicted outline in gold." loading="lazy" width="1200" height="300">
+            <figcaption><b>Segment.</b> Real object 12, a 22K coin, on a view the network never trained on: photo, hand label, prediction. IoU 0.952.</figcaption>
+          </figure>
+          <figure class="ev ev-hull reveal">
+            <div class="hull-stage"><canvas id="hull" aria-label="Rotating 3D visual hull of a gold ring, carved from seven phone photos."></canvas><span class="hull-tag">real data</span></div>
+            <figcaption><b>Carve.</b> Real object 04, a 5.26&nbsp;g 22K ring, carved from 7 phone photos: 88,760 triangles on a 0.17&nbsp;mm voxel grid. Drag to turn.</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================== RESULTS -->
+    <section class="section section-tint" id="results">
+      <div class="wrap">
+        <p class="eyebrow">Accuracy</p>
+        <h2 class="display">Measured on real gold, not renders.</h2>
+        <p class="section-lede">Built on synthetic Unreal Engine renders with zero real gold, then fine-tuned and validated on real pieces photographed on the printed board. Volume error is leave-one-object-out: each piece is predicted by a model that never saw it.</p>
+
+        <div class="tiles">
+          <div class="tile reveal"><b>18</b><span>real gold objects photographed</span></div>
+          <div class="tile reveal"><b>0.92</b><span>segmentation IoU on unseen views</span></div>
+          <div class="tile reveal"><b>7.75%</b><span>median volume error on a brand-new piece</span></div>
+          <div class="tile reveal"><b>1.7%</b><span>median error re-scanning an enrolled piece</span></div>
+          <div class="tile reveal"><b>12 / 12</b><span>enrolled genuine pieces pass the density screen</span></div>
+        </div>
+
+        <figure class="chart reveal" id="lcoChart">
+          <figcaption>
+            <h3>Volume error on a new piece, per object</h3>
+            <p>Leave-one-object-out, 12 real objects with exact weights. The largest errors are the nugget (09), one ring (02), and the flat bar and coin (10, 11), shapes whose thickness the top and 45° views cannot see well.</p>
+          </figcaption>
+          <div class="chart-body" id="chartBody"></div>
+          <div class="chart-tip" id="chartTip" role="status" hidden></div>
+          <details class="chart-table">
+            <summary>Show as table</summary>
+            <table id="chartTable"><thead><tr><th scope="col">Object</th><th scope="col">Type</th><th scope="col">Weight</th><th scope="col">Error</th></tr></thead><tbody></tbody></table>
+          </details>
+        </figure>
+      </div>
+    </section>
+
+    <!-- ============================================================= RESEARCH -->
+    <section class="section" id="research">
+      <div class="wrap">
+        <p class="eyebrow">Research</p>
+        <h2 class="display">We tried the newest 3D methods. Physics still wins.</h2>
+        <p class="section-lede">Gaussian splatting, neural surfaces, feed-forward reconstruction and image-to-3D models all promise better shapes. For the metric volume of a small, mirror-polished piece from a handful of views, each one fails in a specific way.</p>
+
+        <div class="methods">
+          <article class="method reveal"><h3>Gaussian splatting</h3><p>Needs dozens of views and matching texture across them. Polished gold looks different from every angle, so there is little to match.</p><span class="verdict no">Not for metric volume</span></article>
+          <article class="method reveal"><h3>Neural implicit surfaces</h3><p>Watertight shapes, but trained per object for minutes to hours and still fooled by mirror reflections.</p><span class="verdict no">Too slow, same blind spot</span></article>
+          <article class="method reveal"><h3>Feed-forward 3D models</h3><p>Fast geometry from a few photos, but their errors run to millimetres, as large as a ring's band.</p><span class="verdict maybe">Useful for masks and depth cues</span></article>
+          <article class="method reveal"><h3>Image-to-3D generators</h3><p>Plausible shapes that are invented, not measured. Unacceptable as evidence in a credit decision.</p><span class="verdict no">Not evidence</span></article>
+        </div>
+
+        <div class="bench reveal">
+          <h3>What we measured on our own captures</h3>
+          <p>Same 12 real objects, same leave-one-object-out test, same segmentation masks as the deployed system.</p>
+          <table>
+            <thead><tr><th scope="col">Method</th><th scope="col">Median</th><th scope="col">Mean</th><th scope="col">Worst 10%</th></tr></thead>
+            <tbody>
+              <tr class="us"><th scope="row">Visual hull + 3-feature correction <span class="tag">shipped</span></th><td>7.75%</td><td>10.8%</td><td>24.9%</td></tr>
+              <tr><th scope="row">Visual hull + silhouette height cap</th><td>9.0%</td><td>16.8%</td><td>37.3%</td></tr>
+              <tr><th scope="row">Visual hull + flatness, same fit</th><td>12.3%</td><td>17.8%</td><td>44.6%</td></tr>
+              <tr><th scope="row">Fine strict hull, 0.1&nbsp;mm voxels</th><td>19.3%</td><td>27.9%</td><td>62.7%</td></tr>
+              <tr><th scope="row">Photo-consistency plane sweep</th><td colspan="3" class="muted">No usable signal on polished coins or bars</td></tr>
+            </tbody>
+          </table>
+          <p class="bench-note">On synthetic renders of flat coins and bars, the height cap recovers volume to 0.94× and 1.04×. On real photos it is limited by one-pixel mask edges, which is why the station adds the low ring and the diffuse dome rather than a bigger model.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================ LIMITS -->
+    <section class="section section-tint" id="limits">
+      <div class="wrap">
+        <p class="eyebrow">Honest limits</p>
+        <h2 class="display">What it cannot catch, and what closes the gap.</h2>
+        <div class="limits">
+          <article class="reveal"><h3>Tungsten cores</h3><p>Tungsten (19.25&nbsp;g/cm³) is as dense as gold (19.32). The planned add-on is a low-cost eddy-current coil: tungsten conducts about 2.5× worse than gold, and the station's 3D shape lets the coil's reading be corrected for geometry.</p></article>
+          <article class="reveal"><h3>A declared karat</h3><p>The screen compares against an expected density band, so the appraiser enters the karat being claimed. Over-statement, such as 24K declared on a 22K piece, is flagged.</p></article>
+          <article class="reveal"><h3>Chains and filigree</h3><p>A silhouette hull fills the gaps between links, so openwork comes out far too large. Chains are outside the accuracy figures above and need a different volume method before they can be screened.</p></article>
+          <article class="reveal"><h3>More real pieces</h3><p>Twelve objects with exact weights set the current error bars, and the worst cases are flat or chunky shapes. Each new real piece of those shapes tightens the correction.</p></article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-in">
+      <div class="brand foot-brand">
+        <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="34" r="20" fill="none" stroke="currentColor" stroke-width="6"/><rect x="25" y="6" width="14" height="9" rx="3" fill="currentColor"/></svg>
+        <span>Lumina</span>
+      </div>
+      <p>Non-destructive gold authentication by Team Mythos. Built with OpenCV, PyTorch, scikit-learn and three.js (MIT).</p>
+    </div>
+  </footer>
+
+  <script type="module" src="assets/js/main.js"></script>
+</body>
+</html>
