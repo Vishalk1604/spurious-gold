@@ -262,6 +262,39 @@ def _hull_payload(grid, max_vox=20000):
             "centers": [[round(float(v), 3) for v in p] for p in pts]}
 
 
+def _display_mesh_payload(views, images, center_xy, v_target, coarse_grid, v_hull,
+                          target_span=120, min_voxel=0.015):
+    """The 3D viewer's surface: height-capped (no ghost above coins/bars), smoothed,
+    scaled so it encloses the volume the screen REPORTS (the corrected volume), and coloured
+    from the capture photos (src/recon/display_mesh.py). Display only: the number still
+    comes from the coarse hull + correction regressor. Returns None so the caller can fall
+    back to the plain smooth hull (no CUDA/trimesh, a collapsed strict hull, any error)."""
+    try:
+        from scipy import ndimage
+        from src.recon.display_mesh import build_display, mesh_payload
+        occ = coarse_grid.occupied
+        if not occ.any() or len(images) != len(views):
+            return None
+        occ3 = occ.reshape(coarse_grid.dims)                   # object size from the largest
+        lab, nc = ndimage.label(occ3)                          # blob (ignore board-edge strays)
+        if nc > 1:
+            sizes = ndimage.sum(np.ones_like(lab), lab, index=range(1, nc + 1))
+            occ3 = lab == (int(np.argmax(sizes)) + 1)
+        pts = coarse_grid.centers[occ3.ravel()]
+        span = float((pts.max(0) - pts.min(0)).max()) + coarse_grid.voxel_size
+        voxel = max(min_voxel, span / target_span)
+        out = build_display(views, images, center_xy, v_target=v_target, voxel=voxel,
+                            v_hull_ref=v_hull)
+        if out is None:
+            return None
+        m, col, info = out
+        return mesh_payload(m, col, kind="display", volume_matched=bool(v_target),
+                            volume_cm3=round(float(m.volume), 4), **info)
+    except Exception as e:  # noqa: BLE001 - the viewer must never break the verdict
+        print(f"[display mesh] falling back to smooth hull: {e!r}", flush=True)
+        return None
+
+
 def _hull_mesh_payload(views, coarse_grid, allow_miss=1, target_span=150, max_tri=20000):
     """A SMOOTH surface mesh of the carved hull for the 3D viewer (display only — the
     calibrated volume still comes from the coarse grid). Steps: find the object's tight
@@ -487,7 +520,7 @@ def run_images_charuco(pipe, image_paths, weight_g=None, declared_karat=None,
         focal_src = "fov_guess"
 
     # pass 2: pose each view, segment via the board-crop model, collect silhouettes
-    views, thumbs = [], []
+    views, view_imgs, thumbs = [], [], []
     for d in dets:
         pose = estimate_pose_cm(spec, d["cc"], d["ci"], Ki, di)
         n_corners = int(len(d["ci"]))
@@ -506,6 +539,7 @@ def run_images_charuco(pipe, image_paths, weight_g=None, declared_karat=None,
                          "reason": "object not segmented — better lighting / contrast"})
             continue
         views.append(View(K=Ki, R=R, t=t, mask=mask))
+        view_imgs.append(d["bgr"])
         diag.append({"image": d["name"], "ok": True, "corners": n_corners, "mask_px": mpx})
 
     hfov_used = float(np.degrees(2 * np.arctan((size[0] / 2.0) / Ki[0, 0]))) if size and Ki is not None else None
@@ -555,7 +589,10 @@ def run_images_charuco(pipe, image_paths, weight_g=None, declared_karat=None,
             "footprint_cm": round(float(desc.get("bbox_horiz_max_cm", 0)), 3),
             "for": "eddy-current conductivity correction (roadmap)"}
     result["hull"] = _hull_payload(grid)
-    result["hull_mesh"] = _hull_mesh_payload(views, grid)   # smooth surface for the 3D viewer
+    # 3D viewer surface: photo-coloured and volume-matched when possible, else plain smooth
+    result["hull_mesh"] = (_display_mesh_payload(views, view_imgs, (cxy[0], cxy[1]),
+                                                 None if abstain else v_true, grid, v_hull)
+                           or _hull_mesh_payload(views, grid))
     _apply_density(result, v_true, abstain, weight_g, declared_karat,
                    vol_rel_err=CAPTURE_VOL_REL_ERR)
     return result

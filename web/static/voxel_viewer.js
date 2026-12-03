@@ -5,9 +5,18 @@
 window.renderVoxels = function (container, hull) {
   container.innerHTML = "";
   if (!window.THREE) { container.textContent = "3D viewer unavailable"; return; }
-  const isMesh = hull && hull.vertices && hull.vertices.length && hull.faces && hull.faces.length;
+  // display mesh from the pipeline: base64 float32 positions + uint32 indices + uint8 sRGB colours
+  const isB64 = hull && hull.format === "b64" && hull.positions_b64 && hull.indices_b64;
+  const isMesh = isB64 || (hull && hull.vertices && hull.vertices.length && hull.faces && hull.faces.length);
   const isVox = hull && hull.centers && hull.centers.length;
   if (!isMesh && !isVox) { container.textContent = "no hull to show"; return; }
+  const b64 = s => { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; };
+  let P = null, I = null, C8 = null;
+  if (isB64) {
+    P = new Float32Array(b64(hull.positions_b64));
+    I = new Uint32Array(b64(hull.indices_b64));
+    if (hull.colors_b64) C8 = new Uint8Array(b64(hull.colors_b64));
+  }
   const W = container.clientWidth || 360, H = 300;
   const scene = new THREE.Scene();
   const cam = new THREE.PerspectiveCamera(38, W / H, 0.02, 3000);
@@ -21,13 +30,14 @@ window.renderVoxels = function (container, hull) {
   renderer.domElement.style.touchAction = "none";
 
   // ---- object bounds (already mean-centred, in cm) --------------------------
-  const pts = isMesh ? hull.vertices : hull.centers;
   let maxr = 0.5, zmin = 1e9, zmax = -1e9, rxy = 0.3;
-  for (const c of pts) {
-    maxr = Math.max(maxr, Math.hypot(c[0], c[1], c[2]));
-    zmin = Math.min(zmin, c[2]); zmax = Math.max(zmax, c[2]);
-    rxy = Math.max(rxy, Math.hypot(c[0], c[1]));
-  }
+  const grow = (x, y, z) => {
+    maxr = Math.max(maxr, Math.hypot(x, y, z));
+    zmin = Math.min(zmin, z); zmax = Math.max(zmax, z);
+    rxy = Math.max(rxy, Math.hypot(x, y));
+  };
+  if (isB64) { for (let i = 0; i < P.length; i += 3) grow(P[i], P[i + 1], P[i + 2]); }
+  else for (const c of (isMesh ? hull.vertices : hull.centers)) grow(c[0], c[1], c[2]);
 
   // ---- optional studio environment for real metal reflections ---------------
   try {
@@ -53,7 +63,48 @@ window.renderVoxels = function (container, hull) {
   if ("clearcoat" in mat) { mat.clearcoat = 0.65; mat.clearcoatRoughness = 0.3; }
   if ("envMapIntensity" in mat) mat.envMapIntensity = 1.2;
   let mesh, s = 0.04;
-  if (isMesh) {
+  if (isB64) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(P, 3));
+    g.setIndex(new THREE.BufferAttribute(I, 1));
+    g.computeVertexNormals();
+    mesh = new THREE.Mesh(g, mat);
+    if (C8) {
+      // three looks from the same photos: photo luminance as detail on metallic gold (default),
+      // the raw photo colours, or plain gold. r128: colours go in unconverted, like mat.color.
+      const n = C8.length / 3, lum = new Float32Array(n);
+      for (let i = 0; i < n; i++) lum[i] = 0.2126 * C8[3 * i] + 0.7152 * C8[3 * i + 1] + 0.0722 * C8[3 * i + 2];
+      const med = Float32Array.from(lum).sort()[n >> 1] || 1;
+      const base = [0.851, 0.608, 0.169];                          // = mat colour 0xd99b2b
+      const detail = new Float32Array(3 * n), photo = new Float32Array(3 * n);
+      for (let i = 0; i < n; i++) {
+        const k = Math.min(1.35, Math.max(0.35, Math.pow(lum[i] / med, 0.8)));
+        for (let j = 0; j < 3; j++) { detail[3 * i + j] = Math.min(1, base[j] * k); photo[3 * i + j] = C8[3 * i + j] / 255; }
+      }
+      const detailMat = new MetalMat({ color: 0xffffff, vertexColors: true, metalness: 1.0, roughness: 0.32, side: THREE.DoubleSide });
+      if ("clearcoat" in detailMat) { detailMat.clearcoat = 0.5; detailMat.clearcoatRoughness = 0.3; }
+      if ("envMapIntensity" in detailMat) detailMat.envMapIntensity = 1.2;
+      const photoMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.0, roughness: 0.6, side: THREE.DoubleSide });
+      const looks = [["Gold + photo detail", detailMat, detail], ["Photo colours", photoMat, photo], ["Plain gold", mat, null]];
+      let li = 0;
+      const apply = () => {
+        const [, m, arr] = looks[li];
+        if (arr) g.setAttribute("color", new THREE.BufferAttribute(arr, 3));
+        mesh.material = m;
+        chip.textContent = looks[li][0];
+      };
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.title = "Change how the surface is shown";
+      chip.style.cssText = "position:absolute;right:10px;top:10px;z-index:2;font:600 11px system-ui,sans-serif;" +
+        "padding:5px 10px;border-radius:999px;border:1px solid rgba(0,0,0,.15);background:rgba(255,255,255,.85);" +
+        "color:#2a2620;cursor:pointer";
+      chip.addEventListener("click", e => { e.stopPropagation(); li = (li + 1) % looks.length; apply(); });
+      if (getComputedStyle(container).position === "static") container.style.position = "relative";
+      container.appendChild(chip);
+      apply();
+    }
+  } else if (isMesh) {
     const g = new THREE.BufferGeometry();
     const pos = new Float32Array(hull.vertices.length * 3);
     for (let i = 0; i < hull.vertices.length; i++) {
@@ -80,8 +131,12 @@ window.renderVoxels = function (container, hull) {
   }
   mesh.castShadow = true;
 
+  // turntable: `spin` turns about the object's own (vertical) z axis; `grp` maps z-up -> y-up
+  // and carries the drag tilt. (Spinning grp about y rolled the piece in the screen plane.)
+  const spin = new THREE.Group();
+  spin.add(mesh);
   const grp = new THREE.Group();
-  grp.add(mesh);
+  grp.add(spin);
   grp.rotation.x = -Math.PI / 2;        // our world is z-up; three.js is y-up
   scene.add(grp);
 
@@ -108,27 +163,47 @@ window.renderVoxels = function (container, hull) {
   const fill = new THREE.DirectionalLight(0xffffff, 0.35); fill.position.set(0.4, -1.2, 1.0); scene.add(fill);
 
   // ---- auto-fit turntable camera --------------------------------------------
-  const dist = maxr / Math.tan((cam.fov * Math.PI / 180) / 2) * 1.25 + 0.6;
-  const elev = 0.30;
-  function place() { cam.position.set(0, dist * Math.sin(elev), dist * Math.cos(elev)); cam.lookAt(0, 0, 0); }
+  // fit the piece's real extents (a bounding cylinder), not a sphere: flat coins and bars
+  // get a higher view so their face reads, and fill the frame instead of sitting tiny in it
+  const ext = zmax - zmin;
+  const elev = ext < 0.45 * rxy ? 0.62 : 0.30;
+  const tanV = Math.tan((cam.fov * Math.PI / 180) / 2);
+  let dist = 1, zoom = 1;
+  function place() {
+    const halfH = (ext / 2) * Math.cos(elev) + rxy * Math.sin(elev);
+    dist = Math.max(halfH / tanV, rxy / (tanV * cam.aspect)) * 1.3 + rxy;
+    cam.position.set(0, dist * Math.sin(elev), dist * Math.cos(elev)).multiplyScalar(zoom);
+    cam.lookAt(0, 0, 0);
+  }
   place();
 
-  let drag = false, auto = true, px = 0, py = 0, zoom = 1;
+  let drag = false, auto = true, px = 0, py = 0;
   const dom = renderer.domElement;
+  const tilt0 = grp.rotation.x;
   dom.addEventListener("pointerdown", e => { drag = true; auto = false; px = e.clientX; py = e.clientY; dom.setPointerCapture(e.pointerId); dom.style.cursor = "grabbing"; });
-  dom.addEventListener("pointermove", e => { if (!drag) return; grp.rotation.y += (e.clientX - px) * 0.01; grp.rotation.x += (e.clientY - py) * 0.01; px = e.clientX; py = e.clientY; });
-  dom.addEventListener("pointerup", () => { drag = false; dom.style.cursor = "grab"; });
-  dom.addEventListener("wheel", e => { e.preventDefault(); zoom = Math.max(0.5, Math.min(3.0, zoom * (1 + Math.sign(e.deltaY) * 0.1))); cam.position.setLength(dist * zoom); }, { passive: false });
-
-  window.addEventListener("resize", () => {
-    const w = container.clientWidth || W;
-    renderer.setSize(w, H); cam.aspect = w / H; cam.updateProjectionMatrix();
+  dom.addEventListener("pointermove", e => {
+    if (!drag) return;
+    spin.rotation.z += (e.clientX - px) * 0.01;
+    grp.rotation.x = Math.max(tilt0 - 1.2, Math.min(tilt0 + 1.2, grp.rotation.x + (e.clientY - py) * 0.01));
+    px = e.clientX; py = e.clientY;
   });
+  dom.addEventListener("pointerup", () => { drag = false; dom.style.cursor = "grab"; });
+  dom.addEventListener("wheel", e => { e.preventDefault(); zoom = Math.max(0.5, Math.min(3.0, zoom * (1 + Math.sign(e.deltaY) * 0.1))); place(); }, { passive: false });
+
+  // follow the container's width (it can be 0 / hidden when the result first renders)
+  let lastW = W;
+  const fit = () => {
+    const w = container.clientWidth;
+    if (!w || w === lastW) return;
+    lastW = w; renderer.setSize(w, H); cam.aspect = w / H; cam.updateProjectionMatrix(); place();
+  };
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(container);
+  else window.addEventListener("resize", fit);
 
   (function loop() {
     if (!document.body.contains(renderer.domElement)) { renderer.dispose(); return; }
     requestAnimationFrame(loop);
-    if (auto) grp.rotation.y += 0.006;
+    if (auto) spin.rotation.z += 0.006;
     renderer.render(scene, cam);
   })();
 };

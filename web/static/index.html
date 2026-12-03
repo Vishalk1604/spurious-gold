@@ -469,8 +469,10 @@ document.querySelectorAll('[data-goto]').forEach(b=>b.onclick=()=>show(b.dataset
   }catch(e){document.getElementById('gallery').innerHTML='<div class="muted">gallery unavailable</div>';}
 })();
 
-/* ---------- home: live voxel hull of obj 06 ---------- */
-fetch('/static/real/hull_12.json').then(r=>r.ok?r.json():null).then(hull=>{
+/* ---------- home: display mesh of real obj 12 (saved /predict_demo_real payload) ---------- */
+// the viewer scripts load at the end of the page: wait for them before rendering
+const pageLoaded=new Promise(r=>document.readyState==='complete'?r():window.addEventListener('load',r,{once:true}));
+Promise.all([fetch('/static/real/hull_12.json').then(r=>r.ok?r.json():null),pageLoaded]).then(([hull])=>{
   if(hull&&window.renderVoxels){ const el=document.getElementById('homehull'); if(el) renderVoxels(el,hull); }
 }).catch(()=>{});
 
@@ -561,10 +563,10 @@ function render(j){
     h+='</div>';
   }
   const H3=j.hull_mesh||j.hull;
-  if(H3&&((H3.vertices&&H3.vertices.length)||(H3.centers&&H3.centers.length))){
-    h+=`<div class="k" style="margin-top:18px;color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.05em">3D reconstruction — the carved volume (drag to rotate)</div>
+  if(H3&&(H3.positions_b64||(H3.vertices&&H3.vertices.length)||(H3.centers&&H3.centers.length))){
+    h+=`<div class="k" style="margin-top:18px;color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.05em">3D reconstruction — drag to rotate, tap the chip to change the look</div>
         <div id="hullview" style="width:100%;height:300px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;overflow:hidden"></div>
-        <div class="foot">${j.hull_mesh?'smooth surface reconstruction':(j.hull.n_total||0).toLocaleString()+' voxels'} · drag to rotate</div>`;
+        <div class="foot">${(j.hull_mesh&&j.hull_mesh.kind==='display'?(j.hull_mesh.volume_matched?`coloured from your photos · sized to the measured ${j.hull_mesh.volume_cm3} cm³`:'coloured from your photos · size not matched (low-confidence volume)'):(j.hull_mesh?'smooth surface reconstruction':(j.hull.n_total||0).toLocaleString()+' voxels'))} · drag to rotate</div>`;
   }
   h+=`<div class="foot" style="margin-top:16px">model: <code>${j.seg_source}</code> · regressor: <code>${j.reg_source}</code></div></div>`;
   out.innerHTML=h;
