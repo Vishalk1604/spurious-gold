@@ -53,8 +53,11 @@ async function startStation() {
       syncExplode();
     }
   };
-  addEventListener('scroll', pick, { passive: true });
-  addEventListener('resize', pick);
+  // measure the steps at most once per frame, not on every scroll event
+  let pickRaf = 0;
+  const schedulePick = () => { if (!pickRaf) pickRaf = requestAnimationFrame(() => { pickRaf = 0; pick(); }); };
+  addEventListener('scroll', schedulePick, { passive: true });
+  addEventListener('resize', schedulePick);
   pick();
 
   // controls
@@ -210,7 +213,7 @@ function startHull() {
   let renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true }); }
   catch { return; }
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.75));
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   const scene = new THREE.Scene();
@@ -244,8 +247,14 @@ function startHull() {
   });
   let vis = false;
   new IntersectionObserver(([e]) => { vis = e.isIntersecting; }).observe(canvas);
-  const loop = () => { requestAnimationFrame(loop); if (!vis) return; ctl.update(); renderer.render(scene, cam); };
-  loop();
+  // ≤ ~75 fps: on 120-144 Hz screens, rendering every vsync starves page scrolling
+  let last = 0;
+  const loop = t => {
+    requestAnimationFrame(loop);
+    if (!vis || t - last < 1000 / 75) return;
+    last = t; ctl.update(); renderer.render(scene, cam);
+  };
+  requestAnimationFrame(loop);
 }
 const hullObs = new IntersectionObserver(([e]) => { if (e.isIntersecting) { hullObs.disconnect(); startHull(); } }, { rootMargin: '300px' });
 hullObs.observe($('#hull'));

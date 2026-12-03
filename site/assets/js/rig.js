@@ -639,10 +639,13 @@ export class StationView {
     this.canvas = canvas;
     this.reduced = reducedMotion;
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+    // the key light never moves, so the shadow map only changes when a caster does (platter
+    // turn, explode, style swap): re-render it then, not on every frame
+    r.shadowMap.autoUpdate = false; this.shadowDirty = true;
     r.setClearColor(0x000000, 0);
 
     const scene = this.scene = new THREE.Scene();
@@ -789,6 +792,7 @@ export class StationView {
       m.material = dark ? this.paperMats.lo : lo ? this.paperMats.mid : this.paperMats.hi;
     }
     this.renderer.shadowMap.enabled = true;
+    this.shadowDirty = true;
     this.key.intensity = paper ? 1.2 : 2.4;
   }
 
@@ -838,7 +842,7 @@ export class StationView {
       const k = t / T.turn, e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
       this.turnAngle = this.turnFrom + e * (Math.PI * 2 / 5);
     }
-    S.G.platter.rotation.y = this.turnAngle;
+    if (S.G.platter.rotation.y !== this.turnAngle) { S.G.platter.rotation.y = this.turnAngle; this.shadowDirty = true; }
 
     this.screenTick = (this.screenTick || 0) + dt;
     if (this.screenTick > 1 / 15 || prev !== phase) {
@@ -854,7 +858,12 @@ export class StationView {
     const k = 38, c = 2 * Math.sqrt(k);
     const a = k * (this.explodeTarget - this.explode) - c * this.explodeV;
     this.explodeV += a * dt; this.explode += this.explodeV * dt;
+    if (Math.abs(this.explodeTarget - this.explode) < 1e-4 && Math.abs(this.explodeV) < 1e-3) {
+      this.explode = this.explodeTarget; this.explodeV = 0;       // settled: stop moving parts
+    }
     const e = this.explode, G = this.station.G;
+    if (e === this.lastExplode) return;
+    this.lastExplode = e; this.shadowDirty = true;
     G.upper.position.y = e * 230;
     G.shell.position.set(0, e * 300, -e * 140);
     G.table.position.y = e * 70;
@@ -863,8 +872,16 @@ export class StationView {
 
   loop() {
     requestAnimationFrame(this.loop);
-    const dt = Math.min(this.clock.getDelta(), 1 / 20);
-    if (!this.visible) return;
+    this.pending = Math.min((this.pending || 0) + this.clock.getDelta(), 0.25);
+    if (!this.visible) { this.pending = 0; return; }
+    // frame pacing: up to ~75 fps while something moves (camera tour, drag, explode, platter,
+    // style fade), ~30 fps for the idle capture cycle. On 120-144 Hz laptop screens rendering
+    // every vsync left no frame time for the page itself to scroll.
+    const busy = this.anim || this.camMoving || this.explodeV !== 0 || this.state.phase === 'turn'
+      || Math.abs(this.inkTarget - this.inkAmt) > 1e-3 || Math.abs((this.focusTag ? 1 : 0) - this.focusAmt) > 1e-3;
+    if (this.pending < (busy ? 1 / 75 : 1 / 32)) return;
+    const dt = Math.min(this.pending, 1 / 20);
+    this.pending = 0;
     this.time = (this.time || 0) + dt;
     if (this.anim) {
       const a = this.anim; a.t = Math.min(1, a.t + dt / a.dur);
@@ -873,7 +890,7 @@ export class StationView {
       this.controls.target.lerpVectors(a.q0, a.q1, e);
       if (a.t >= 1) this.anim = null;
     }
-    this.controls.update();
+    this.camMoving = this.controls.update();
     this.tickCycle(dt);
     this.tickExplode(dt);
     this.inkAmt += (this.inkTarget - this.inkAmt) * (1 - Math.exp(-dt * 6));
@@ -884,11 +901,11 @@ export class StationView {
   render() {
     const r = this.renderer, sc = this.scene, cam = this.camera, U = this.quadMat.uniforms;
     cam.layers.set(0);
+    if (this.shadowDirty) { r.shadowMap.needsUpdate = true; this.shadowDirty = false; }
     r.setRenderTarget(null); r.autoClear = true; r.render(sc, cam);
     const needInk = this.inkAmt > 0.01, needFocus = this.focusAmt > 0.01;
     if (!needInk && !needFocus) return;
     const bg = sc.background, env = sc.environment;
-    r.shadowMap.autoUpdate = false;
     if (needInk) {
       if (!this.inkHidden) { this.inkHidden = []; sc.traverse(o => { if (o.userData.noInk) this.inkHidden.push(o); }); }
       for (const o of this.inkHidden) o.visible = false;   // no ink line where the floor ends
@@ -903,7 +920,6 @@ export class StationView {
       cam.layers.set(0);
     }
     sc.overrideMaterial = null; sc.background = bg; sc.environment = env;
-    r.shadowMap.autoUpdate = true;
     r.setClearColor(0x000000, 0);
     U.ink.value = this.inkAmt; U.focus.value = this.focusAmt; U.time.value = this.time;
     r.setRenderTarget(null); r.autoClear = false; r.render(this.quadScene, this.quadCam); r.autoClear = true;

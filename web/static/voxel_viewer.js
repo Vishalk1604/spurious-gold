@@ -200,10 +200,17 @@ window.renderVoxels = function (container, hull) {
   if (window.ResizeObserver) new ResizeObserver(fit).observe(container);
   else window.addEventListener("resize", fit);
 
-  (function loop() {
+  // render only while on screen, at <= ~75 fps (a 144 Hz screen otherwise renders every vsync
+  // and the page stutters while scrolling); the turntable speed is the same at any frame rate
+  let onScreen = true, last = 0;
+  if (window.IntersectionObserver) new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; }).observe(container);
+  (function loop(t) {
     if (!document.body.contains(renderer.domElement)) { renderer.dispose(); return; }
     requestAnimationFrame(loop);
-    if (auto) spin.rotation.z += 0.006;
+    if (!onScreen || t - last < 1000 / 75) return;
+    const dt = last ? Math.min(t - last, 100) : 16.7;
+    last = t;
+    if (auto) spin.rotation.z += 0.006 * dt / 16.7;
     renderer.render(scene, cam);
-  })();
+  })(0);
 };
