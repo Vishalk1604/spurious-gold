@@ -86,8 +86,8 @@
             <p class="lede">Tells real gold from plated, hollow and under-karat fakes <em>without cutting it</em>. Weigh the piece, photograph it from nine calibrated angles, and the station measures its true volume, and so its density.</p>
             <ul class="hero-stats">
               <li><b>18</b><span>real gold objects photographed</span></li>
-              <li><b>7.75%</b><span>median volume error, new piece</span></li>
-              <li><b>1.7%</b><span>on the pieces it was calibrated with</span></li>
+              <li><b>9.3%</b><span>median volume error, new piece</span></li>
+              <li><b>11 / 12</b><span>new pieces within 15% of true volume</span></li>
             </ul>
             <a class="scroll-cue" href="#step-eyes">Scroll the station <span aria-hidden="true">↓</span></a>
           </div>
@@ -271,8 +271,8 @@
             <figcaption><b>Segment.</b> Real object 12, a 22K coin, on a view the network never trained on: photo, hand label, prediction. IoU 0.952.</figcaption>
           </figure>
           <figure class="ev ev-hull reveal">
-            <div class="hull-stage"><canvas id="hull" aria-label="Rotating 3D visual hull of a gold ring, carved from seven phone photos."></canvas><p class="hull-fallback">The 3D hull could not be loaded.</p><span class="hull-tag">real data</span></div>
-            <figcaption><b>Carve.</b> Real object 04, a 5.26&nbsp;g 22K ring, carved from 7 phone photos: 88,760 triangles on a 0.17&nbsp;mm voxel grid. Drag to turn.</figcaption>
+            <div class="hull-stage"><canvas id="hull" aria-label="Rotating 3D model of a gold coin with a portrait, rebuilt from seven phone photos."></canvas><p class="hull-fallback">The 3D model could not be loaded.</p><span class="hull-tag">real data</span></div>
+            <figcaption><b>Carve.</b> The same 8&nbsp;g coin, rebuilt from its 7 phone photos. Outline and face come from the photos; the thickness is scaled to the known volume. Drag to turn.</figcaption>
           </figure>
         </div>
       </div>
@@ -288,15 +288,15 @@
         <div class="tiles">
           <div class="tile reveal"><b>18</b><span>real gold objects photographed</span></div>
           <div class="tile reveal"><b>0.92</b><span>segmentation IoU on unseen views</span></div>
-          <div class="tile reveal"><b>7.75%</b><span>median volume error on a brand-new piece</span></div>
-          <div class="tile reveal"><b>1.7%</b><span>median error on the 12 pieces the correction was fitted to</span></div>
-          <div class="tile reveal"><b>12 / 12</b><span>of those genuine pieces pass the density screen</span></div>
+          <div class="tile reveal"><b>9.3%</b><span>median volume error on a brand-new piece</span></div>
+          <div class="tile reveal"><b>11 / 12</b><span>new pieces within 15% of their true volume</span></div>
+          <div class="tile reveal"><b>12 / 12</b><span>genuine pieces pass the density screen, each judged by a correction that never saw it</span></div>
         </div>
 
         <figure class="chart reveal" id="lcoChart">
           <figcaption>
             <h3>Volume error on a new piece, per object</h3>
-            <p>Leave-one-object-out, 12 real objects with exact weights. The largest errors are the nugget (09), one ring (02), and the flat bar and coin (10, 11), shapes whose thickness the top and 45° views cannot see well.</p>
+            <p>Leave-one-object-out, 12 real objects with exact weights. The largest error is the flat bar (10): the top and 45° views see its outline well but not its thickness.</p>
           </figcaption>
           <div class="chart-body" id="chartBody"></div>
           <div class="chart-tip" id="chartTip" role="status" hidden></div>
@@ -328,7 +328,7 @@
           <table>
             <thead><tr><th scope="col">Method</th><th scope="col">Median</th><th scope="col">Mean</th><th scope="col">Worst 10%</th></tr></thead>
             <tbody>
-              <tr class="us"><th scope="row">Visual hull + 3-feature correction <span class="tag">shipped</span></th><td>7.75%</td><td>10.8%</td><td>24.9%</td></tr>
+              <tr class="us"><th scope="row">Visual hull + 2-feature correction <span class="tag">shipped</span></th><td>9.3%</td><td>10.3%</td><td>14.8%</td></tr>
               <tr><th scope="row">Visual hull + silhouette height cap</th><td>9.0%</td><td>16.8%</td><td>37.3%</td></tr>
               <tr><th scope="row">Visual hull + flatness, same fit</th><td>12.3%</td><td>17.8%</td><td>44.6%</td></tr>
               <tr><th scope="row">Fine strict hull, 0.1&nbsp;mm voxels</th><td>19.3%</td><td>27.9%</td><td>62.7%</td></tr>

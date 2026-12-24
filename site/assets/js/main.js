@@ -134,18 +134,18 @@ updateCalc();
 // ---------------------------------------------------------------- results chart --
 // Leave-one-object-out volume error of the shipped model (runs/regressor/stats_real_capture.json)
 const LOO = [
-  ['01', 'Ring', 5.51, 2.9], ['02', 'Ring', 6.05, 25.6], ['03', 'Ring', 4.93, 8.6], ['04', 'Ring', 5.26, 1.9],
-  ['05', 'Bangle', 14.34, 11.7], ['06', 'Bangle', 11.61, 2.4], ['07', 'Bangle', 15.27, 6.9], ['08', 'Bangle', 12.2, 3.3],
-  ['09', 'Nugget', 7.54, 29.2], ['10', 'Bar', 5, 18.4], ['11', 'Coin', 5, 15.4], ['12', 'Coin', 8, 3.6],
+  ['01', 'Ring', 5.51, 4.5], ['02', 'Ring', 6.05, 9.1], ['03', 'Ring', 4.93, 14.0], ['04', 'Ring', 5.26, 9.5],
+  ['05', 'Bangle', 14.34, 12.7], ['06', 'Bangle', 11.61, 5.9], ['07', 'Bangle', 15.27, 14.9], ['08', 'Bangle', 12.2, 0.9],
+  ['09', 'Nugget', 7.54, 6.6], ['10', 'Bar', 5, 28.2], ['11', 'Coin', 5, 3.6], ['12', 'Coin', 8, 14.1],
 ];
-const MEDIAN = 7.75;
+const MEDIAN = 9.3;
 function drawChart() {
   const body = $('#chartBody'), tip = $('#chartTip');
   const W = Math.max(300, body.clientWidth), rowH = 30, bar = 14, padL = 112, padR = 54, padT = 26, padB = 30;
   const rows = [...LOO].sort((a, b) => b[3] - a[3]);
   const H = padT + rows.length * rowH + padB, max = 35;
   const x = v => padL + (v / max) * (W - padL - padR);
-  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Bar chart of leave-one-object-out volume error for 12 real objects; median 7.75 percent">`;
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Bar chart of leave-one-object-out volume error for 12 real objects; median 9.3 percent">`;
   for (const t of [0, 10, 20, 30]) {
     s += `<line class="grid" x1="${x(t)}" x2="${x(t)}" y1="${padT - 8}" y2="${H - padB + 4}"/>`;
     s += `<g class="axis"><text x="${x(t)}" y="${H - 8}" text-anchor="middle">${t}%</text></g>`;
@@ -180,7 +180,7 @@ drawChart();
 let chartRaf; addEventListener('resize', () => { cancelAnimationFrame(chartRaf); chartRaf = requestAnimationFrame(drawChart); });
 
 // ----------------------------------------------------------------- real hull viewer --
-// Object 04's visual hull, carved from 7 phone photos (positions in cm, board frame z-up).
+// Object 12 as src/recon/site_model.py packs it (positions in cm, board frame z-up).
 function startHull() {
   const canvas = $('#hull');
   let renderer;
@@ -188,37 +188,45 @@ function startHull() {
   catch { return; }
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
   const scene = new THREE.Scene();
   scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(renderer), 0.04).texture;
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xd8ccb4, 0.8));
-  const dl = new THREE.DirectionalLight(0xffffff, 1.6); dl.position.set(2, 4, 3); scene.add(dl);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xd8ccb4, 0.7));
+  const dl = new THREE.DirectionalLight(0xffffff, 0.9); dl.position.set(2, 4, 3); scene.add(dl);
   const cam = new THREE.PerspectiveCamera(32, 1, 0.01, 50);
-  cam.position.set(2.6, 2.4, 3.6);
+  cam.position.set(1.1, 2.9, 2.5);
   const ctl = new OrbitControls(cam, canvas);
   ctl.enableDamping = true; ctl.enablePan = false; ctl.enableZoom = false;
+  ctl.maxPolarAngle = 1.5;                     // the underside was never photographed
   ctl.autoRotate = !reduced; ctl.autoRotateSpeed = 1.4;
   const size = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
   };
   size(); addEventListener('resize', size);
-  // hull_04.q16.bin: u32 vertex and triangle counts, f32 min[3] and step[3], u16 positions, u16 indices
-  fetch('assets/data/hull_04.q16.bin').then(r => { if (!r.ok) throw new Error(`hull: HTTP ${r.status}`); return r.arrayBuffer(); }).then(buf => {
-    const [nv, nf] = new Uint32Array(buf, 0, 2);
-    const box = new Float32Array(buf, 8, 6);
-    const q = new Uint16Array(buf, 32, nv * 3);
-    const pos = Float32Array.from(q, (x, i) => box[i % 3] + x * box[3 + i % 3]);
+  // coin_12.bin: u32 vertex, triangle and textured-triangle counts, u8 rim colour, f32 min[3] and
+  // step[3], u16 positions, u16 indices. coin_12.jpg: the photo from above.
+  const bin = fetch('assets/data/coin_12.bin').then(r => { if (!r.ok) throw new Error(`model: HTTP ${r.status}`); return r.arrayBuffer(); });
+  Promise.all([bin, new THREE.TextureLoader().loadAsync('assets/data/coin_12.jpg')]).then(([buf, map]) => {
+    const [nv, nf, nTop] = new Uint32Array(buf, 0, 3);
+    const gold = new Uint8Array(buf, 16, 3), box = new Float32Array(buf, 20, 6);
+    const q = new Uint16Array(buf, 44, nv * 3), atIdx = 44 + ((nv * 6 + 3) & ~3);
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, 32 + nv * 6, nf * 3), 1));
+    g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(q, (x, i) => box[i % 3] + x * box[3 + i % 3]), 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(Float32Array.from({ length: nv * 2 }, (_, i) => q[(i >> 1) * 3 + i % 2] / 65535), 2));
+    g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, atIdx, nf * 3), 1));
+    g.addGroup(0, nTop * 3, 0); g.addGroup(nTop * 3, (nf - nTop) * 3, 1);
     g.rotateX(-Math.PI / 2);
     g.computeVertexNormals();
-    const mesh = new THREE.Mesh(g, new THREE.MeshPhysicalMaterial({ color: 0xffc35a, metalness: 1, roughness: 0.3, clearcoat: 0.2, side: THREE.DoubleSide }));
-    mesh.material.envMapIntensity = 1.5;
-    scene.add(mesh);
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(1.8, 64), new THREE.MeshBasicMaterial({ color: 0x3a2c12, transparent: true, opacity: 0.08 }));
-    floor.rotation.x = -Math.PI / 2; floor.position.y = -0.57; scene.add(floor);
+    map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+    const top = new THREE.MeshStandardMaterial({ map, metalness: 0.3, roughness: 0.4, envMapIntensity: 0.7 });
+    const rim = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...[...gold].map(x => x / 255), THREE.SRGBColorSpace), metalness: 1, roughness: 0.32 });
+    scene.add(new THREE.Mesh(g, [top, rim]));
+    const sc = document.createElement('canvas'); sc.width = sc.height = 128;
+    const cx = sc.getContext('2d'), fade = cx.createRadialGradient(64, 64, 36, 64, 64, 64);
+    fade.addColorStop(0, 'rgba(58,44,18,.42)'); fade.addColorStop(1, 'rgba(58,44,18,0)');
+    cx.fillStyle = fade; cx.fillRect(0, 0, 128, 128);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true }));
+    floor.rotation.x = -Math.PI / 2; floor.position.y = -0.02; scene.add(floor);
   }).catch(err => {
     console.error(err);
     $('.hull-stage').classList.add('failed');
