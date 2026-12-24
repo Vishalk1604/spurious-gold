@@ -1,0 +1,21 @@
+name: tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # CPU only: the tests need neither PyTorch nor the trained weights
+      - run: pip install numpy scipy opencv-contrib-python-headless scikit-learn joblib pytest
+      - run: python -m pytest tests -q

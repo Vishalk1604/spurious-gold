@@ -818,6 +818,7 @@ export class StationView {
 
     // weight settles with an exponential follow (a real load cell rings down)
     const wTarget = phase === 'weigh' && this.cycleT < 0.4 ? 0 : STATION.weight;
+    if (this.reduced) st.weight = STATION.weight;      // no motion: show the settled reading
     st.weight += (wTarget - st.weight) * (1 - Math.exp(-dt * 3.2));
     if (Math.abs(st.weight - STATION.weight) < 0.0006) st.weight = STATION.weight;
     const stable = Math.abs(st.weight - STATION.weight) < 0.002;

@@ -213,6 +213,7 @@ tr.us th { color: var(--gold-deep); }
 .badge { font: 700 13px/1 var(--sans); letter-spacing: .06em; padding: 8px 12px; border-radius: 999px; }
 .badge.ok { background: var(--ok-soft); color: var(--ok); }
 .badge.warn { background: var(--warn-soft); color: var(--warn); }
+.badge.none { background: var(--paper-2); color: var(--muted); }
 .badge.bad { background: var(--bad-soft); color: var(--bad); }
 #statusText { font-size: 13.5px; color: var(--ink-2); max-width: 240px; }
 .scale { margin: 8px 0 6px; }
@@ -225,6 +226,9 @@ tr.us th { color: var(--gold-deep); }
 .scale-refs span { position: absolute; transform: translateX(-50%); white-space: nowrap; text-align: center; line-height: 1.25; }
 .scale-refs span::before { content: ""; display: block; width: 1px; height: 6px; background: var(--line-2); margin: 0 auto 3px; }
 .scale-refs b { display: block; font: 600 11px var(--mono); color: var(--ink-2); }
+.calc.empty .scale-err, .calc.empty .scale-mark, .calc.empty .rho small { visibility: hidden; }
+.calc input[aria-invalid="true"] { border-color: var(--bad); }
+.hint { font-size: 14px; color: var(--muted); max-width: 560px; margin: -28px 0 28px; }
 .calc-msg { margin: 6px 0 0; font-size: 13.5px; color: var(--ink-2); line-height: 1.5; }
 
 /* pipeline */
@@ -240,6 +244,8 @@ tr.us th { color: var(--gold-deep); }
 .ev figcaption { font-size: 13.5px; color: var(--ink-2); padding: 12px 6px 4px; line-height: 1.5; }
 .hull-stage { position: relative; flex: 1; min-height: 240px; border-radius: 10px; background: radial-gradient(circle at 50% 45%, #fffdf8, #ede6d8); overflow: hidden; }
 #hull { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: pan-y; }
+.hull-fallback { display: none; position: absolute; inset: 0; margin: 0; place-items: center; font-size: 14px; color: var(--muted); }
+.hull-stage.failed .hull-fallback { display: grid; }
 .hull-tag { position: absolute; left: 10px; top: 10px; font: 600 10.5px var(--mono); letter-spacing: .06em; text-transform: uppercase; padding: 4px 8px; border-radius: 999px; background: rgba(255,255,255,.8); color: var(--gold-deep); border: 1px solid var(--line); }
 
 /* results */
@@ -292,6 +298,7 @@ tr.us th { color: var(--gold-deep); }
 /* footer */
 .foot { border-top: 1px solid var(--line); padding: 34px 0 44px; }
 .foot-in { display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap; }
+.foot a:not(.brand) { font-size: 13.5px; font-weight: 600; }
 .foot p { margin: 0; font-size: 13.5px; color: var(--muted); }
 
 /* ------------------------------------------------------------- responsive */

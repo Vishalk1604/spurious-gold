@@ -7,11 +7,14 @@ compared against the expected band for the DECLARED karat.
 This is a SCREENING GATE, not a karat assay. It reliably flags plated
 base-metal, hollow, and lead-cored fakes (large density gap), but by physics
 it CANNOT detect a tungsten core (tungsten 19.25 ~= gold 19.32) and cannot
-resolve karat tightly (alloy bands overlap). See plan.md.
+resolve karat tightly (alloy bands overlap). Lead (11.34) is far lighter than
+18K-24K gold, so a lead core reads LOW there, but it sits inside the 10K band.
+See plan.md.
 """
 from __future__ import annotations
 
 import dataclasses
+import math
 
 # Practical density ranges (g/cm^3) per karat, accounting for common alloys.
 KARAT_DENSITY = {
@@ -41,6 +44,9 @@ class Verdict:
 
 
 def measured_density(weight_g: float, volume_cm3: float) -> float:
+    for name, x in (("weight", weight_g), ("volume", volume_cm3)):
+        if not (math.isfinite(x) and x > 0):
+            raise ValueError(f"{name} must be a positive number, got {x!r}")
     return weight_g / volume_cm3
 
 
@@ -53,6 +59,8 @@ def assess(weight_g: float, volume_cm3: float, declared_karat: str,
     """
     if declared_karat not in KARAT_DENSITY:
         raise ValueError(f"Unknown karat {declared_karat!r}; expected one of {list(KARAT_DENSITY)}")
+    if not 0 <= vol_rel_err < 1:
+        raise ValueError(f"vol_rel_err must be in [0, 1), got {vol_rel_err!r}")
     lo, hi = KARAT_DENSITY[declared_karat]
     rho = measured_density(weight_g, volume_cm3)
     # Over-estimating volume lowers density and vice-versa.
@@ -66,13 +74,16 @@ def assess(weight_g: float, volume_cm3: float, declared_karat: str,
     elif rho_low > hi * 1.05:
         status = "SUSPICIOUS"
         msg = ("Density ABOVE the declared-karat band -> denser-than-expected core "
-               "(tungsten/lead) OR the true karat is higher than declared. Investigate.")
+               "(such as tungsten) OR the true karat is higher than declared. Investigate.")
     elif rho_low <= hi and rho_high >= lo:
         # Measured band overlaps the expected band.
         status = "PASS_WITH_CAVEAT"
         msg = ("Density is consistent with the declared gold. CAVEAT: a tungsten core "
                "(19.25 g/cm3) cannot be excluded by density alone -- recommend an "
                "eddy-current conductivity check for high-value items.")
+        if lo <= REFERENCE["lead"] <= hi:
+            msg += (f" Lead (11.34 g/cm3) also falls inside the {declared_karat} band, so a "
+                    "gold-plated lead piece would pass too.")
     else:
         status = "SUSPICIOUS"
         msg = "Density only marginally consistent with the declared karat. Re-measure / investigate."
@@ -92,8 +103,8 @@ def nearest_karat(rho: float):
     spread + our volume error make it coarse; karat bands are ~10 % apart in density.
     """
     if rho > KARAT_DENSITY["24K"][1] + 0.13:            # > ~19.45
-        return None, (f"denser than pure gold ({rho:.1f} g/cm3) - a tungsten or lead core "
-                      f"is possible; conductivity check recommended")
+        return None, (f"denser than pure gold ({rho:.1f} g/cm3) - likely a weight or volume "
+                      f"error, so re-measure; a tungsten core cannot be excluded")
     if rho < KARAT_DENSITY["10K"][0] - 0.8:             # < ~10.5
         return None, (f"well below any gold karat ({rho:.1f} g/cm3) - likely gold-plated "
                       f"base metal or a hollow piece")

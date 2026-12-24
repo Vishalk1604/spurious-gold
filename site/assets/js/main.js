@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/RoomEnvironment.js';
+import { screen } from './density.js';
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $ = (s, el = document) => el.querySelector(s);
@@ -84,29 +85,6 @@ async function startStation() {
 startStation();
 
 // ----------------------------------------------------------------- density screen --
-// A direct port of src/density.py (assess + nearest_karat) and the karat-mismatch rule
-// in web/pipeline.py, so the page gives the same verdict the station does.
-const KARAT = { '24K': [19.00, 19.32], '22K': [17.30, 18.00], '18K': [15.20, 16.90], '14K': [12.90, 14.60], '10K': [11.30, 13.00] };
-const ORDER = ['24K', '22K', '18K', '14K', '10K'];
-function assess(w, v, k, e) {
-  const [lo, hi] = KARAT[k];
-  const rho = w / v, rhoHigh = w / (v * (1 - e)), rhoLow = w / (v * (1 + e));
-  let status, msg;
-  if (rhoHigh < lo * 0.9) { status = 'FAIL'; msg = 'Density far below the declared-karat band: likely gold-plated base metal, a hollow piece or a lighter core. Reject or escalate.'; }
-  else if (rhoLow > hi * 1.05) { status = 'SUSPICIOUS'; msg = 'Density above the declared-karat band: a denser core (tungsten or lead) or a higher true karat. Investigate.'; }
-  else if (rhoLow <= hi && rhoHigh >= lo) { status = 'PASS'; msg = 'Density is consistent with the declared gold. A tungsten core cannot be excluded by density alone; an eddy-current check is recommended for high-value items.'; }
-  else { status = 'SUSPICIOUS'; msg = 'Density only marginally consistent with the declared karat. Re-measure or investigate.'; }
-  return { rho, rhoLow, rhoHigh, lo, hi, status, msg };
-}
-function nearestKarat(rho) {
-  if (rho > KARAT['24K'][1] + 0.13) return [null, 'denser than pure gold'];
-  if (rho < KARAT['10K'][0] - 0.8) return [null, 'well below any gold karat'];
-  for (const k of ORDER) { const [lo, hi] = KARAT[k]; if (lo <= rho && rho <= hi) return [k, `consistent with ${k}`]; }
-  const mid = k => (KARAT[k][0] + KARAT[k][1]) / 2;
-  const k = ORDER.reduce((a, b) => Math.abs(rho - mid(a)) < Math.abs(rho - mid(b)) ? a : b);
-  return [k, `closest to ${k}`];
-}
-
 const PRESETS = {                     // 0.3128 cm³ = measured volume of real object 01 (22K ring, 5.51 g)
   genuine: { w: 5.51, v: 0.3128, k: '22K' },
   plated: { w: +(8.5 * 0.3128).toFixed(2), v: 0.3128, k: '22K' },
@@ -123,28 +101,23 @@ $('#refs').innerHTML = [['Brass', 8.5], ['Silver', 10.49], ['14K', 13.75], ['18K
 function updateCalc() {
   const w = parseFloat(inW.value), v = parseFloat(inV.value), k = inK.value, e = parseInt(inE.value, 10) / 100;
   $('#errOut').textContent = `${Math.round(e * 100)}%`;
-  if (!(w > 0) || !(v > 0)) return;
-  const a = assess(w, v, k, e);
-  const [estK, estNote] = nearestKarat(a.rho);
-  let status = a.status, text = { PASS: `Consistent with declared ${k}`, FAIL: 'Far below the declared band', SUSPICIOUS: 'Outside the declared band' }[a.status];
-  let msg = a.msg;
-  if (!(a.lo <= a.rho && a.rho <= a.hi)) {
-    if (estK && estK !== k) {
-      const within = status === 'PASS';
-      if (within) status = 'CHECK';
-      text = `Matches ${estK}, not the declared ${k}`;
-      msg = `Measured density ${a.rho.toFixed(1)} g/cm³ matches ${estK}, not the declared ${k}. ` + (within
-        ? `It is still inside the ${k} band once the volume uncertainty is counted, so re-weigh, re-scan or confirm the declared karat before accepting.`
-        : msg);
-    }
-    else if (!estK) msg = `Measured density ${a.rho.toFixed(1)} g/cm³ is ${estNote}. ` + msg;
+  const ok = w > 0 && v > 0;
+  $('.calc').classList.toggle('empty', !ok);
+  inW.setAttribute('aria-invalid', String(!(w > 0))); inV.setAttribute('aria-invalid', String(!(v > 0)));
+  if (!ok) {                        // never leave the previous verdict on screen for a blank or zero input
+    $('#rhoVal').textContent = '—';
+    $('#badge').textContent = 'NO READING'; $('#badge').className = 'badge none';
+    $('#statusText').textContent = '';
+    $('#calcMsg').textContent = `Enter a ${w > 0 ? 'volume' : 'weight'} above zero to screen the piece.`;
+    return;
   }
+  const a = screen(w, v, k, e);
   $('#rhoVal').textContent = a.rho.toFixed(2);
   const badge = $('#badge');
-  badge.textContent = status;
-  badge.className = 'badge ' + ({ PASS: 'ok', CHECK: 'warn', SUSPICIOUS: 'warn', FAIL: 'bad' }[status]);
-  $('#statusText').textContent = text;
-  $('#calcMsg').textContent = msg;
+  badge.textContent = a.status;
+  badge.className = 'badge ' + ({ PASS: 'ok', CHECK: 'warn', SUSPICIOUS: 'warn', FAIL: 'bad' }[a.status]);
+  $('#statusText').textContent = a.text;
+  $('#calcMsg').textContent = a.msg;
   const band = $('#band'); band.style.left = pct(a.lo); band.style.width = `calc(${pct(a.hi)} - ${pct(a.lo)})`;
   const eb = $('#errBar'); eb.style.left = pct(a.rhoLow); eb.style.width = `calc(${pct(a.rhoHigh)} - ${pct(a.rhoLow)})`;
   $('#mark').style.left = pct(a.rho);
@@ -230,13 +203,15 @@ function startHull() {
     renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
   };
   size(); addEventListener('resize', size);
-  fetch('assets/data/hull_04.bin').then(r => r.arrayBuffer()).then(buf => {
+  // hull_04.q16.bin: u32 vertex and triangle counts, f32 min[3] and step[3], u16 positions, u16 indices
+  fetch('assets/data/hull_04.q16.bin').then(r => { if (!r.ok) throw new Error(`hull: HTTP ${r.status}`); return r.arrayBuffer(); }).then(buf => {
     const [nv, nf] = new Uint32Array(buf, 0, 2);
-    const pos = new Float32Array(buf, 8, nv * 3);
-    const idx = new Uint32Array(buf, 8 + nv * 12, nf * 3);
+    const box = new Float32Array(buf, 8, 6);
+    const q = new Uint16Array(buf, 32, nv * 3);
+    const pos = Float32Array.from(q, (x, i) => box[i % 3] + x * box[3 + i % 3]);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, 32 + nv * 6, nf * 3), 1));
     g.rotateX(-Math.PI / 2);
     g.computeVertexNormals();
     const mesh = new THREE.Mesh(g, new THREE.MeshPhysicalMaterial({ color: 0xffc35a, metalness: 1, roughness: 0.3, clearcoat: 0.2, side: THREE.DoubleSide }));
@@ -244,6 +219,9 @@ function startHull() {
     scene.add(mesh);
     const floor = new THREE.Mesh(new THREE.CircleGeometry(1.8, 64), new THREE.MeshBasicMaterial({ color: 0x3a2c12, transparent: true, opacity: 0.08 }));
     floor.rotation.x = -Math.PI / 2; floor.position.y = -0.57; scene.add(floor);
+  }).catch(err => {
+    console.error(err);
+    $('.hull-stage').classList.add('failed');
   });
   let vis = false;
   new IntersectionObserver(([e]) => { vis = e.isIntersecting; }).observe(canvas);
