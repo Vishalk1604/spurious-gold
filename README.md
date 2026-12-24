@@ -16,22 +16,23 @@ Full design, rationale and build log: [plan.md](plan.md).
 
 | Measure | Result |
 |---|---|
-| Volume error on a piece the correction never saw (leave-one-object-out) | **7.75% median**, 10.8% mean, 24.9% at the 90th percentile |
-| Volume error on the 12 pieces the correction was fitted to | 1.7% median |
+| Volume error on a piece the correction never saw (leave-one-object-out) | **9.3% median**, 10.3% mean, 14.8% at the 90th percentile; 11 of 12 within 15% |
 | Segmentation IoU on unseen views | 0.92 |
-| Genuine pieces that pass the density screen | 12 of 12, at the 25% volume uncertainty used for phone captures |
+| Genuine pieces that pass the density screen | 12 of 12, each judged by a correction that never saw it, at the 25% volume uncertainty used for phone captures |
 
-The leave-one-object-out figure is recomputed from the committed data by
-`tests/test_accuracy_claims.py`. Two cautions: the correction's anchor weight was picked on the same
-12 pieces (other weights give 8% to 14%), and the 1.7% uses the same photos the correction was fitted
-to, so it is not yet a repeat-scan result.
+The figures are recomputed from the committed data by `tests/test_accuracy_claims.py`. The
+correction is deliberately simple: log(true / hull volume) is a straight line in log hull volume and
+log flatness. An earlier gradient-boosted correction scored 7.75% median, but only on one exact set
+of outlines; outlines differing by about a pixel at the edge moved it to 15-19%. This one stays at
+9-10% on all of them. Two cautions: twelve pieces is a small sample, and these two measurements were
+chosen on the same twelve.
 
 ## How it works
 
 1. **Capture.** 6 or more photos of the piece on the board. The board gives each camera's focal length and position in centimetres.
 2. **Segment.** A U-Net (MiT-B2) outlines the piece in every photo.
 3. **Carve.** Voxels outside the outlines are removed, leaving the visual hull.
-4. **Correct.** A small gradient-boosted model maps hull volume to true volume.
+4. **Correct.** A three-number formula fitted on real gold maps hull volume and flatness to true volume.
 5. **Screen.** Weight / volume is compared with the declared karat's density band.
 
 ## What it can and cannot do

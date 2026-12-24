@@ -150,23 +150,52 @@ def fov_intrinsics(width, height, hfov_deg=65.0):
     return K, np.zeros((1, 5), dtype=np.float64)
 
 
-def calibrate_focal(spec: BoardSpec, corners_ids, image_size):
+def common_image_size(sizes):
+    """The (w, h) most photos of a capture share; the largest one on a tie. A capture can mix
+    sizes: a chat app shrinks one photo, or the phone saves one at a higher resolution."""
+    sizes = [tuple(int(x) for x in s) for s in sizes]
+    return max(set(sizes), key=lambda s: (sizes.count(s), s[0] * s[1]))
+
+
+def intrinsics_for_size(K, ref_size, size):
+    """K given for photos of ref_size -> K for a photo of `size` from the same camera, assuming
+    it was resized or rotated but not cropped. Using one K for every size puts the camera at the
+    wrong distance (a 1280x720 photo among 3840x2160 ones came out 1 m away instead of 0.3 m)."""
+    K = np.asarray(K, np.float64)
+    if tuple(size) == tuple(ref_size):
+        return K
+    s = max(size) / max(ref_size)
+    out = K.copy()
+    out[0, 0], out[1, 1] = K[0, 0] * s, K[1, 1] * s
+    same_way_up = (size[0] >= size[1]) == (ref_size[0] >= ref_size[1])
+    out[0, 2] = K[0, 2] * s if same_way_up else size[0] / 2.0
+    out[1, 2] = K[1, 2] * s if same_way_up else size[1] / 2.0
+    return out
+
+
+def calibrate_focal(spec: BoardSpec, corners_ids, image_size, sizes=None):
     """Recover the phone's focal length from its own board views -- the object rests on a
     known planar target, so we don't have to GUESS the FOV (a wrong guess makes the strict
     visual hull collapse). Solves ONLY the focal (fx=fy, principal point fixed at centre,
     zero distortion): few params -> stable from the 4-8 shots a capture has.
 
     corners_ids: iterable of (charuco_corners, charuco_ids). image_size = (w, h).
+    sizes: each photo's own (w, h) when they differ; K is returned for image_size, see
+    intrinsics_for_size.
     Returns (K, dist, rms) or None if too few views / an implausible focal came out.
     """
     board = make_board_cm(spec)
     objp, imgp = [], []
-    for cc, ci in corners_ids:
+    centre = np.array(image_size, np.float64) / 2.0
+    for i, (cc, ci) in enumerate(corners_ids):
         if ci is None or len(ci) < 6:
             continue
         op, ip = board.matchImagePoints(cc, ci)
         if op is None or len(op) < 6:
             continue
+        if sizes is not None:
+            s = max(sizes[i]) / max(image_size)
+            ip = (ip.reshape(-1, 2) - np.array(sizes[i], np.float64) / 2.0) / s + centre
         objp.append(op.reshape(-1, 3).astype(np.float32))
         imgp.append(ip.reshape(-1, 2).astype(np.float32))
     if len(objp) < 4:

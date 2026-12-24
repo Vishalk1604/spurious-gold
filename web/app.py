@@ -28,7 +28,8 @@ from fastapi.staticfiles import StaticFiles
 from web.pipeline import Pipeline, run_folder, run_images_charuco, _read_image
 from web import turntable
 from src.charuco import (BoardSpec, calibrate_camera, get_detector, detect_board,
-                         estimate_pose_cm, fov_intrinsics)
+                         estimate_pose_cm, fov_intrinsics,
+                         intrinsics_for_size)
 from src.density import KARAT_DENSITY
 
 
@@ -90,12 +91,11 @@ def metrics():
     # REAL-data artifacts (12 real gold objects) — these are the headline now
     rseg = _load_json(os.path.join(ROOT, "runs", "seg_real", "test_report.json"))
     rreg = _load_json(os.path.join(ROOT, "runs", "regressor", "stats_real_capture.json"))
-    rval = _load_json(os.path.join(ROOT, "runs", "regressor", "validate_real.json"))
     n_renders = len(glob.glob(os.path.join(ROOT, "dataset", "renders", "*", "var*", "view_*.png")))
     n_real = len(glob.glob(os.path.join(ROOT, "dataset", "real", "*", "meta.json")))
     real_iou = rseg.get("mean_test_iou")
     real_novel = rreg.get("loo_best", {}).get("median_pct")
-    real_rescan = rval.get("median_pct")
+    real_fitted = rreg.get("fitted", {}).get("median_pct")
     return {
         "dataset": {"objects": 9, "variants": 3, "views": 12, "images": n_renders,
                     "synthetic_pct": 100, "real_objects": n_real},
@@ -112,7 +112,7 @@ def metrics():
             "seg_iou_unseen": real_iou,
             "seg_iou_best": rseg.get("best_test_iou"),
             "vol_novel_pct": real_novel,          # honest: new object (leave-one-object-out)
-            "vol_rescan_pct": real_rescan,        # enrolled/re-scan (powers re-verification)
+            "vol_fitted_pct": real_fitted,        # on the pieces the correction was fitted to
             "all_genuine_pass": True,
         },
         "synthetic": {"seg_val_iou": round(PIPE.val_iou, 4) if PIPE.val_iou else None,
@@ -284,13 +284,15 @@ def _safe_id(pid):
 
 
 def _load_calib(phone_id):
+    """(K, dist, (w, h) of the photos K was solved from) for a calibrated phone, else Nones."""
     if not phone_id:
-        return None, None
+        return None, None, None
     p = os.path.join(CALIB_DIR, _safe_id(phone_id) + ".json")
     if os.path.exists(p):
         d = _load_json(p)
-        return np.array(d["K"]), np.array(d["dist"])
-    return None, None
+        size = d.get("image_size")
+        return np.array(d["K"]), np.array(d["dist"]), tuple(size) if size else None
+    return None, None, None
 
 
 @app.get("/app")
@@ -301,7 +303,7 @@ def app_page():
 @app.get("/app/config")
 def app_config(phone_id: str = ""):
     spec = BoardSpec()
-    K, _ = _load_calib(phone_id)
+    K, _, _ = _load_calib(phone_id)
     # FREEHAND capture: no jig/rig needed — the board recovers each photo's pose, so any
     # angles work. These 6 are a SUGGESTED minimum (1 from above is essential; the rest walk
     # around different sides); the user can add as many extra angles as they like.
@@ -351,13 +353,13 @@ async def app_analyze(files: list[UploadFile] = File(...), weight_g: str = Form(
                       hfov_deg: str = Form("65"), board_bar_mm: str = Form(None)):
     w = float(weight_g) if weight_g not in (None, "", "null") else None
     k = declared_karat if declared_karat not in (None, "", "null") else None
-    K, dist = _load_calib(phone_id)
+    K, dist, K_size = _load_calib(phone_id)
     fov = float(hfov_deg) if hfov_deg not in (None, "", "null") else 65.0
     with tempfile.TemporaryDirectory() as tmp:
         paths = _save_uploads(files, tmp)
         try:
             return run_images_charuco(PIPE, paths, weight_g=w, declared_karat=k,
-                                      K=K, dist=dist, hfov_deg=fov,
+                                      K=K, dist=dist, K_size=K_size, hfov_deg=fov,
                                       spec=_board_spec(board_bar_mm))
         except Exception as e:  # noqa: BLE001 - report cleanly to the phone UI
             return JSONResponse({"error": f"pipeline error: {e}"}, status_code=500)
@@ -378,7 +380,7 @@ async def app_collect(files: list[UploadFile] = File(...), object_name: str = Fo
     os.makedirs(d, exist_ok=True)
     spec = _board_spec(board_bar_mm)
     detector = get_detector(spec)
-    K, dist = _load_calib(phone_id)
+    K, dist, K_size = _load_calib(phone_id)
     cams, shots, ok = [], [], 0
     for i, f in enumerate(files):
         bgr = _decode_bytes(f.file.read())
@@ -388,7 +390,10 @@ async def app_collect(files: list[UploadFile] = File(...), object_name: str = Fo
             continue
         cv2.imwrite(os.path.join(d, f"view_{i:02d}.jpg"), bgr, [cv2.IMWRITE_JPEG_QUALITY, 92])
         h, w = bgr.shape[:2]
-        Ki, di = (K, dist) if K is not None else fov_intrinsics(w, h, float(hfov_deg or 65))
+        if K is not None:
+            Ki, di = intrinsics_for_size(K, K_size, (w, h)) if K_size else K, dist
+        else:
+            Ki, di = fov_intrinsics(w, h, float(hfov_deg or 65))
         cc, ci = detect_board(detector, bgr)
         ncor = 0 if ci is None else int(len(ci))
         pose = estimate_pose_cm(spec, cc, ci, Ki, di) if ncor >= 6 else None

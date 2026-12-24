@@ -5,8 +5,9 @@ import numpy as np
 import pytest
 
 from src.carving.space_carving import View, estimate_volume, orient_above, view_geometry
-from src.charuco import (BoardSpec, detect_board, estimate_pose_cm, fov_intrinsics,
-                         get_detector, make_board_cm)
+from src.charuco import (BoardSpec, calibrate_focal, common_image_size, detect_board,
+                         estimate_pose_cm, fov_intrinsics, get_detector, intrinsics_for_size,
+                         make_board_cm)
 
 
 def look_at(eye, target):
@@ -79,3 +80,31 @@ def test_board_photo_gives_back_the_camera_height_in_cm():
     assert len(ids) == (spec.squares_x - 1) * (spec.squares_y - 1)
     _, t, _ = estimate_pose_cm(spec, corners, ids, K, dist)
     assert t[2] == pytest.approx(K[0, 0] / px_per_cm, rel=0.01)
+
+
+def test_a_photo_of_another_size_keeps_its_camera_distance():
+    """Captures 03, 09 and 16 each hold one photo at another resolution."""
+    spec = BoardSpec()
+    corners = make_board_cm(spec).getChessboardCorners()
+    ids = np.arange(len(corners), dtype=np.int32).reshape(-1, 1)
+    centre = corners.mean(axis=0)
+    ref, small, turned = (3840, 2160), (1280, 720), (2160, 3840)
+    K_ref = fov_intrinsics(*ref, 40.0)[0]
+    sizes = [ref, ref, small, ref, turned, ref]
+    shots = []
+    for i, (w, h) in enumerate(sizes):
+        el, az = np.radians([40 + 8 * i, 60 * i])
+        eye = centre + 30 * np.array([np.cos(el) * np.cos(az), np.cos(el) * np.sin(az), np.sin(el)])
+        R, t = look_at(eye, centre)
+        K = K_ref * [[max(w, h) / 3840], [max(w, h) / 3840], [1]]
+        K[:2, 2] = w / 2, h / 2
+        px = (corners @ R.T + t) @ K.T
+        shots.append(((px[:, :2] / px[:, 2:]).astype(np.float32).reshape(-1, 1, 2), ids))
+
+    size = common_image_size(sizes)
+    assert size == ref
+    K, dist, rms = calibrate_focal(spec, shots, size, sizes=sizes)
+    assert rms < 0.05 and K[0, 0] == pytest.approx(K_ref[0, 0], rel=1e-3)
+    for (cc, ci), s in zip(shots, sizes):
+        R, t, _ = estimate_pose_cm(spec, cc, ci, intrinsics_for_size(K, size, s), dist)
+        assert np.linalg.norm(-R.T @ t - centre) == pytest.approx(30, rel=2e-3)

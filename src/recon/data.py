@@ -19,7 +19,8 @@ import cv2
 import numpy as np
 
 from src.carving.space_carving import View, orient_above
-from src.charuco import (BoardSpec, calibrate_focal, detect_board, estimate_pose_cm,
+from src.charuco import (BoardSpec, calibrate_focal, common_image_size, detect_board,
+                         estimate_pose_cm, intrinsics_for_size,
                          fov_intrinsics, get_detector, make_board_cm)
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -70,43 +71,45 @@ def _spec_for(meta):
 
 
 def _poses(obj, folder, meta):
-    """(K, dist, {name: (R, t)}, size, hfov) -- cached as JSON."""
+    """(dist, {name: (R, t, K, (w, h))}, hfov) -- cached as JSON."""
     os.makedirs(CACHE, exist_ok=True)
-    cp = os.path.join(CACHE, f"{obj}_poses.json")
+    cp = os.path.join(CACHE, f"{obj}_poses_v2.json")          # v2: each photo has its own size and K
     if os.path.exists(cp):
         c = json.load(open(cp))
-        return (np.array(c["K"]), np.array(c["dist"]),
-                {k: (np.array(v["R"]), np.array(v["t"])) for k, v in c["poses"].items()},
-                tuple(c["size"]), c["hfov"])
+        return (np.array(c["dist"]),
+                {k: (np.array(v["R"]), np.array(v["t"]), np.array(v["K"]), tuple(v["size"]))
+                 for k, v in c["poses"].items()}, c["hfov"])
     from web.pipeline import _read_image
     spec = _spec_for(meta)
     det = get_detector(spec)
-    dets, size = [], None
+    dets = []
     for p in _image_paths(folder):
         bgr = _read_image(p)
         if bgr is None:
             continue
-        size = (bgr.shape[1], bgr.shape[0])
         cc, ci = detect_board(det, bgr)
         if ci is None or len(ci) < MIN_CORNERS:
             continue
-        dets.append((os.path.basename(p), cc, ci))
-    calib = calibrate_focal(spec, [(cc, ci) for _, cc, ci in dets], size) if size else None
+        dets.append((os.path.basename(p), cc, ci, (bgr.shape[1], bgr.shape[0])))
+    sizes = [d[3] for d in dets]
+    size = common_image_size(sizes)
+    calib = calibrate_focal(spec, [(cc, ci) for _, cc, ci, _ in dets], size, sizes=sizes)
     if calib is not None:
         K, dist, _ = calib
     else:
         K, dist = fov_intrinsics(size[0], size[1], 65.0)
     poses = {}
-    for name, cc, ci in dets:
-        pose = estimate_pose_cm(spec, cc, ci, K, dist)
+    for name, cc, ci, sz in dets:
+        Kv = intrinsics_for_size(K, size, sz)
+        pose = estimate_pose_cm(spec, cc, ci, Kv, dist)
         if pose is not None:
-            poses[name] = (pose[0], pose[1])
+            poses[name] = (pose[0], pose[1], Kv, sz)
     hfov = float(np.degrees(2 * np.arctan((size[0] / 2.0) / K[0, 0])))
-    json.dump({"K": K.tolist(), "dist": np.asarray(dist).tolist(), "size": list(size),
-               "hfov": hfov,
-               "poses": {k: {"R": R.tolist(), "t": t.tolist()} for k, (R, t) in poses.items()}},
+    json.dump({"dist": np.asarray(dist).tolist(), "hfov": hfov,
+               "poses": {k: {"R": R.tolist(), "t": t.tolist(), "K": Kv.tolist(), "size": list(sz)}
+                         for k, (R, t, Kv, sz) in poses.items()}},
               open(cp, "w"))
-    return K, np.asarray(dist), poses, size, hfov
+    return np.asarray(dist), poses, hfov
 
 
 def _hand_mask(folder, name, hw):
@@ -143,19 +146,18 @@ def _seg_mask(obj, folder, name, meta):
 def load_capture(obj, masks="hand"):
     folder = os.path.join(REAL, obj)
     meta = json.load(open(os.path.join(folder, "meta.json")))
-    K, dist, poses, size, hfov = _poses(obj, folder, meta)
+    dist, poses, hfov = _poses(obj, folder, meta)
     if np.abs(dist).sum() > 0:           # carving assumes an undistorted pinhole
         raise ValueError(f"{obj}: non-zero distortion not supported here")
-    hw = (size[1], size[0])
     views, names, paths = [], [], []
     for p in _image_paths(folder):
         name = os.path.basename(p)
         if name not in poses:
             continue
-        m = _hand_mask(folder, name, hw) if masks == "hand" else _seg_mask(obj, folder, name, meta)
+        m = _hand_mask(folder, name, poses[name][3][::-1]) if masks == "hand" else _seg_mask(obj, folder, name, meta)
         if m is None or not m.any():
             continue
-        R, t = poses[name]
+        R, t, K, _ = poses[name]
         views.append(View(K=K, R=R, t=t, mask=m))
         names.append(name)
         paths.append(p)

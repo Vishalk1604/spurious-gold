@@ -45,7 +45,8 @@ def _read_image(path):
 from src.carving.space_carving import (View, VoxelGrid, carve, estimate_volume,
                                        view_geometry, orient_above)
 from src.charuco import (BoardSpec, get_detector, detect_board, estimate_pose_cm,
-                         fov_intrinsics, make_board_cm, calibrate_focal)
+                         fov_intrinsics, make_board_cm, calibrate_focal,
+                         common_image_size, intrinsics_for_size)
 from src.density import KARAT_DENSITY, assess, nearest_karat
 
 # ---- config mirrored from the training/eval code -------------------------
@@ -481,36 +482,42 @@ CAPTURE_ALLOW_MISS = 1       # tolerate the single worst view per voxel: real se
 
 
 def run_images_charuco(pipe, image_paths, weight_g=None, declared_karat=None,
-                       spec=None, K=None, dist=None, hfov_deg=65.0, min_corners=6):
+                       spec=None, K=None, dist=None, hfov_deg=65.0, min_corners=6,
+                       K_size=None):
     """Full pipeline on a set of phone photos, each showing the ChArUco board with the
     item resting at its centre. Returns predicted volume + density + per-image
-    diagnostics (so the app can tell the user which shots to retake)."""
+    diagnostics (so the app can tell the user which shots to retake). Photos may differ in
+    size. K_size: the (w, h) that a provided K belongs to; default, the most common size."""
     spec = spec or BoardSpec()
     detector = get_detector(spec)
     cxy = make_board_cm(spec).getChessboardCorners()[:, :2].mean(axis=0)  # board centre, cm
 
     # pass 1: detect the board in every photo (+ gather corners to calibrate the focal)
-    dets, diag, size = [], [], None
+    dets, diag = [], []
     for path in image_paths:
         name = os.path.basename(path)
         bgr = _read_image(path)
         if bgr is None:
             diag.append({"image": name, "ok": False, "reason": "unreadable file format"})
             continue
-        h, w = bgr.shape[:2]; size = (w, h)
+        h, w = bgr.shape[:2]
         cc, ci = detect_board(detector, bgr)
         n_corners = 0 if ci is None else int(len(ci))
         if n_corners < min_corners:
             diag.append({"image": name, "ok": False, "corners": n_corners,
                          "reason": "board not detected — get the whole board in frame"})
             continue
-        dets.append({"name": name, "bgr": bgr, "cc": cc, "ci": ci})
+        dets.append({"name": name, "bgr": bgr, "cc": cc, "ci": ci, "size": (w, h)})
+    size = common_image_size([d["size"] for d in dets]) if dets else None
+    if K is not None and K_size:
+        size = tuple(K_size)
 
     # recover the phone's real focal from its own board views (a guessed FOV collapses the
     # hull); fall back to the FOV guess only if calibration is unavailable / implausible
     calib = None
     if K is None and len(dets) >= 4 and size is not None:
-        calib = calibrate_focal(spec, [(d["cc"], d["ci"]) for d in dets], size)
+        calib = calibrate_focal(spec, [(d["cc"], d["ci"]) for d in dets], size,
+                                sizes=[d["size"] for d in dets])
     if K is not None:
         Ki, di, focal_src = K, dist, "provided"
     elif calib is not None:
@@ -522,7 +529,8 @@ def run_images_charuco(pipe, image_paths, weight_g=None, declared_karat=None,
     # pass 2: pose each view, segment via the board-crop model, collect silhouettes
     views, view_imgs, thumbs = [], [], []
     for d in dets:
-        pose = estimate_pose_cm(spec, d["cc"], d["ci"], Ki, di)
+        Kv = intrinsics_for_size(Ki, size, d["size"])
+        pose = estimate_pose_cm(spec, d["cc"], d["ci"], Kv, di)
         n_corners = int(len(d["ci"]))
         if pose is None:
             diag.append({"image": d["name"], "ok": False, "corners": n_corners,
@@ -538,7 +546,7 @@ def run_images_charuco(pipe, image_paths, weight_g=None, declared_karat=None,
             diag.append({"image": d["name"], "ok": False, "corners": n_corners,
                          "reason": "object not segmented — better lighting / contrast"})
             continue
-        views.append(View(K=Ki, R=R, t=t, mask=mask))
+        views.append(View(K=Kv, R=R, t=t, mask=mask))
         view_imgs.append(d["bgr"])
         diag.append({"image": d["name"], "ok": True, "corners": n_corners, "mask_px": mpx})
 

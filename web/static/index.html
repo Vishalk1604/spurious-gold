@@ -213,7 +213,7 @@
       <div class="arrow">→</div>
       <div class="step"><div class="n">3</div><h4>Space-carve</h4><p>Silhouette cones from all views intersect into a metric <b>visual hull</b> on a voxel grid.</p></div>
       <div class="arrow">→</div>
-      <div class="step"><div class="n">4</div><h4>Correct</h4><p>A gradient-boosted regressor maps hull volume + shape descriptors → true volume, fixing the hull's over-carve bias.</p></div>
+      <div class="step"><div class="n">4</div><h4>Correct</h4><p>A small correction fitted on real gold maps hull volume and shape → true volume, removing the hull's excess.</p></div>
       <div class="arrow">→</div>
       <div class="step"><div class="n">5</div><h4>Screen</h4><p>weight ÷ volume = density → verdict vs the declared karat band (genuine / suspicious / low-confidence).</p></div>
     </div>
@@ -353,7 +353,7 @@
       <div class="tech">SegFormer U-Net <small>· segmentation-models-pytorch</small></div>
       <div class="tech">OpenCV <small>· ChArUco calibration</small></div>
       <div class="tech">NumPy space carving <small>· visual hull</small></div>
-      <div class="tech">scikit-learn <small>· gradient-boosted correction</small></div>
+      <div class="tech">scikit-learn <small>· volume correction</small></div>
       <div class="tech">trimesh <small>· exact mesh volumes</small></div>
       <div class="tech">FastAPI <small>· this app</small></div>
     </div>
@@ -446,7 +446,7 @@ document.querySelectorAll('[data-goto]').forEach(b=>b.onclick=()=>show(b.dataset
     if(iou){set('c_iou',iou.toFixed(3));set('m_iou',iou.toFixed(3));set('t_iou',iou.toFixed(3));set('d_iou',iou.toFixed(3));}
     if(err!=null){set('c_err',err+'%');set('m_err',err+'%');set('t_err',err+'%');set('d_err',err+'%');}
     if(imgs){set('c_data',imgs);}
-    if(m.real?.vol_rescan_pct){set('m_err_d',`new object · ≈${m.real.vol_rescan_pct}% re-scanning an enrolled piece`);}
+    if(m.real?.vol_fitted_pct){set('m_err_d',`new object · ${m.real.vol_fitted_pct}% on the pieces it was fitted to`);}
     if(m.real?.n_objects){set('m_iou_d',`${m.real.n_objects} real objects · unseen views · best ${m.real.seg_iou_best}`);}
     if(m.density){
       const g=m.density.genuine, f=m.density.plated_brass_same_karat;

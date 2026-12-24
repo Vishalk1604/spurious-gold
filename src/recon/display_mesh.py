@@ -39,9 +39,13 @@ DEV = H.DEV
 
 
 # ------------------------------------------------------------------ geometry -----------
-def carve_object(obj, masks="seg", reject=True):
-    """Same hull the benchmarks use: robust view rejection, fine strict hull, height cap."""
+def carve_object(obj, masks="seg", reject=True, solid=False):
+    """Same hull the benchmarks use: robust view rejection, fine strict hull, height cap.
+    solid: the piece has no opening, so any hole in an outline is a highlight; fill it."""
     cap = load_capture(obj, masks=masks)
+    if solid:
+        cap = dataclasses.replace(cap, views=[
+            dataclasses.replace(v, mask=ndimage.binary_fill_holes(v.mask)) for v in cap.views])
     kept, dropped = (H.reject_inconsistent_views(cap.views, cap.center_xy) if reject
                      else (cap.views, []))
     keep = [i for i in range(len(cap.views)) if i not in dropped]
@@ -298,9 +302,9 @@ def mesh_payload(m: trimesh.Trimesh, colors=None, **info):
     return out
 
 
-def build(obj, out_dir, masks="seg", target="true", reject=True):
+def build(obj, out_dir, masks="seg", target="true", reject=True, solid=False):
     t0 = time.time()
-    cap, fh, ch, c = carve_object(obj, masks, reject)
+    cap, fh, ch, c = carve_object(obj, masks, reject, solid)
     before = iso_surface(fh, sigma=0, taubin=0)                 # what the viewer shows today
     smooth = iso_surface(ch, sigma=1.0, taubin=10)
     v_target = cap.v_true if target == "true" else float(target)
@@ -336,11 +340,12 @@ def main():
     ap.add_argument("--objects", default="01,05,10,12")
     ap.add_argument("--masks", default="seg", choices=["hand", "seg"])
     ap.add_argument("--out", default=os.path.join(REPO, "site", "lab", "data"))
+    ap.add_argument("--solid", action="store_true", help="fill holes in the outlines (coins, bars)")
     ap.add_argument("--no-reject", action="store_true", help="keep every view")
     args = ap.parse_args()
     rows = []
     for o in args.objects.split(","):
-        r = build(o, args.out, args.masks, reject=not args.no_reject)
+        r = build(o, args.out, args.masks, reject=not args.no_reject, solid=args.solid)
         rows.append(r)
         print(f"{o}: V true {r['v_true']:.3f} | hull {r['v_hull']:.3f} capped {r['v_capped']:.3f} "
               f"open r={r['open_r_mm']}mm {r['v_open']:.3f} -> final {r['v_final']:.3f} (z x{r['z_scale']}) | "

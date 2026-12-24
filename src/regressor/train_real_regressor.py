@@ -1,16 +1,16 @@
-"""Anchor the phone-capture volume-correction regressor on the 12 REAL gold objects.
+"""Fit the phone-capture volume correction on the 12 REAL gold objects.
 
-Training rows:
-  - PRIOR  : procedural + synthetic-real shapes carved through the freehand rig
-             (dataset/regressor/capture_hull_data.csv) -- broad shape coverage.
-  - ANCHOR : the 12 real gold objects carved from real phone photos + hand masks,
-             true volume = weight / nominal_density (dataset/regressor/real_gold_hull_data.csv).
+Rows: the 12 weighed pieces carved from real phone photos with the shipped segmentation model
+(dataset/regressor/real_gold_hull_data.csv, from carve_real --seg); true volume = weight /
+nominal density.
 
-Target is log(V_true / V_hull) -- a scale-free multiplicative correction on the hull.
+Model: log(V_true / V_hull) = a + b log(V_hull) + c log(flatness). Three numbers, because twelve
+pieces cannot support more. The gradient-boosted version this replaces scored 7.75% median on
+one set of masks but 15-19% on masks that differ only by a pixel or so at the edge; this one
+stays at 9-10% on all of them.
 
-Honest metric = leave-one-real-gold-object-out: for each held-out object, train on the
-prior + the other 11 real objects, predict the held-out one. That is the number a NEW,
-unseen real object would see. We sweep the anchor weight and ship the best.
+Honest metric = leave-one-real-object-out: each piece is predicted by a fit on the other 11.
+Stability = the same metric with 1% random error added to the hull measurements.
 
 Saves runs/regressor/correction_capture.joblib (the phone deploy path loads it).
 Run:  python -m src.regressor.train_real_regressor
@@ -22,22 +22,17 @@ import os
 import joblib
 import numpy as np
 
+from src.regressor.loglinear import LogLinear
 from src.regressor.train import gbm, TRAIN_MIN_HULL, ABSTAIN_MIN_HULL
 from src.paths import ROOT
 
-# Only 12 real objects -> a 10-feature model overfits and generalizes at ~13% median /
-# 18% mean. A compact 3-feature set (size + compactness + tall-vs-flat) is the honest
-# sweet spot: ~10% median / ~13% mean, tail cut from 3 to 1 object >25% (see
-# src/regressor/experiment.py). v_true tracks v_hull near-monotonically; fill_ratio and
-# flatness resolve compact-vs-thin. More features only fit noise until we have more objects.
-FEATURES = ["v_hull_cm3", "fill_ratio", "flatness"]
+FEATURES = ["v_hull_cm3", "flatness"]
 
 REG = f"{ROOT}/dataset/regressor"
 PRIOR_CSV = os.path.join(REG, "capture_hull_data.csv")
 REAL_CSV = os.path.join(REG, "real_gold_hull_data.csv")
 OUT = f"{ROOT}/runs/regressor/correction_capture.joblib"
 STATS = f"{ROOT}/runs/regressor/stats_real_capture.json"
-WEIGHTS = [5, 10, 15, 20, 30, 50]
 
 
 def load(path):
@@ -56,10 +51,8 @@ def load(path):
     return rows
 
 
-def fit(rows, w=None):
-    m = gbm()
-    m.fit(np.array([r["_X"] for r in rows]), np.array([r["_y"] for r in rows]), sample_weight=w)
-    return m
+def fit(rows):
+    return LogLinear().fit([r["_X"] for r in rows], [r["_y"] for r in rows])
 
 
 def errs(rows, model, floor=ABSTAIN_MIN_HULL):
@@ -82,61 +75,54 @@ def summ(e, na, n):
             "max_pct": round(float(100 * np.max(e)), 2)}
 
 
-def loo(prior, real, weight):
-    """Leave-one-real-object-out with a given anchor weight."""
-    objs = sorted({r["object"] for r in real})
+def loo(real):
+    """Leave-one-real-object-out."""
     alle, na_t, per = [], 0, {}
-    for o in objs:
-        tr = prior + [r for r in real if r["object"] != o]
-        w = np.array([1.0] * len(prior) + [float(weight)] * (len(tr) - len(prior)))
-        m = fit(tr, w)
-        te = [r for r in real if r["object"] == o]
-        e, na = errs(te, m)
+    for r in real:
+        e, na = errs([r], fit([q for q in real if q is not r]))
         alle += list(e); na_t += na
-        per[o] = round(float(100 * e[0]), 1) if len(e) else None
+        per[r["object"]] = round(float(100 * e[0]), 1) if len(e) else None
     s = summ(np.array(alle), na_t, len(real))
     s["per_object_pct"] = per
     return s
 
 
+def jitter(real, rel, rng):
+    """The same pieces with a random relative error on every hull measurement."""
+    out = []
+    for r in real:
+        x = np.array(r["_X"]) * (1 + rel * rng.standard_normal(len(FEATURES)))
+        out.append(dict(r, _X=list(x), _vh=x[0], _y=float(np.log(r["_vt"] / x[0]))))
+    return out
+
+
 def main():
     prior = load(PRIOR_CSV)
     real = load(REAL_CSV)
-    print(f"prior rows {len(prior)} | real-gold objects {len(real)}")
+    print(f"synthetic rows {len(prior)} | real-gold objects {len(real)}")
 
-    # cold start: prior only -> real (how well synthetic alone predicts real gold)
-    cold = fit(prior)
-    e, na = errs(real, cold)
-    cold_s = summ(e, na, len(real))
-    print("cold-start (prior only -> real):", json.dumps(cold_s))
+    # how well synthetic shapes alone predict real gold: the bar a synthetic-only model must beat
+    g = gbm().fit(np.array([r["_X"] for r in prior]), np.array([r["_y"] for r in prior]))
+    cold_s = summ(*errs(real, g), len(real))
+    print("synthetic only -> real:", json.dumps(cold_s))
 
-    # sweep anchor weight on the honest leave-one-real-object-out CV
-    sweep = {}
-    for w in WEIGHTS:
-        s = loo(prior, real, w)
-        sweep[w] = s
-        print(f"anchor_weight={w:>3}  LOO median {s.get('median_pct')}%  "
-              f"mean {s.get('mean_pct')}%  p90 {s.get('p90_pct')}%")
-    best_w = min(WEIGHTS, key=lambda w: sweep[w].get("median_pct", 1e9))
-    print(f"\nbest anchor weight = {best_w} (lowest LOO median)")
+    best = loo(real)
+    print("leave-one-real-object-out:", json.dumps(best, indent=2))
+    rng = np.random.default_rng(0)
+    runs = [loo(jitter(real, 0.01, rng)) for _ in range(50)]
+    stab = {k: [round(float(np.percentile([r[k] for r in runs], q)), 2) for q in (5, 50, 95)]
+            for k in ("median_pct", "mean_pct", "p90_pct")}
+    print("with 1% measurement noise (5th, 50th, 95th percentile):", json.dumps(stab))
 
-    # shipped model: prior + ALL real objects at the best weight
-    allrows = prior + real
-    w = np.array([1.0] * len(prior) + [float(best_w)] * len(real))
-    model = fit(allrows, w)
+    model = fit(real)
+    fitted = summ(*errs(real, model), len(real))
+    print("on the pieces it was fitted to:", json.dumps(fitted))
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     joblib.dump({"model": model, "features": FEATURES, "min_hull": ABSTAIN_MIN_HULL,
-                 "geometry": "freehand_capture_real_anchored",
-                 "anchor_weight": best_w, "n_real": len(real)}, OUT)
-
-    stats = {"n_prior": len(prior), "n_real": len(real), "features": FEATURES,
-             "cold_start_prior_to_real": cold_s, "best_anchor_weight": best_w,
-             "loo_best": sweep[best_w],
-             "loo_sweep": {w: {k: sweep[w][k] for k in ("median_pct", "mean_pct", "p90_pct")}
-                           for w in WEIGHTS}}
-    json.dump(stats, open(STATS, "w"), indent=2)
-    print("\nHONEST leave-one-real-object-out @ best weight:")
-    print(json.dumps(sweep[best_w], indent=2))
+                 "geometry": "freehand_capture_real", "n_real": len(real)}, OUT)
+    json.dump({"n_real": len(real), "features": FEATURES, "loo_best": best,
+               "loo_with_1pct_noise": stab, "fitted": fitted,
+               "cold_start_prior_to_real": cold_s}, open(STATS, "w"), indent=2)
     print("\nsaved", OUT)
 
 

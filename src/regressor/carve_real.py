@@ -26,7 +26,8 @@ import numpy as np
 
 from src.carving.space_carving import View, estimate_volume, view_geometry, orient_above
 from src.charuco import (BoardSpec, get_detector, detect_board, estimate_pose_cm,
-                         fov_intrinsics, make_board_cm)
+                         fov_intrinsics, make_board_cm, calibrate_focal,
+                         common_image_size, intrinsics_for_size)
 from web.pipeline import (CAPTURE_HALF_XY_CM, CAPTURE_HEIGHT_CM, CAPTURE_VOXEL,
                           CAPTURE_ALLOW_MISS, _read_image)
 from src.paths import ROOT
@@ -55,19 +56,6 @@ def _load_mask(path, hw):
     return m > 127
 
 
-def _calibrate_focal(objp, imgp, size, K0):
-    """Solve ONLY the focal length (fx=fy, principal point fixed at centre, zero
-    distortion) from the object's own board views. Guessing the phone FOV was the
-    thing collapsing the strict visual hull; the board is a calibration target, so
-    we recover the real focal instead. Few params -> stable with 6-7 views."""
-    flags = (cv2.CALIB_USE_INTRINSIC_GUESS | cv2.CALIB_FIX_PRINCIPAL_POINT |
-             cv2.CALIB_FIX_ASPECT_RATIO | cv2.CALIB_ZERO_TANGENT_DIST |
-             cv2.CALIB_FIX_K1 | cv2.CALIB_FIX_K2 | cv2.CALIB_FIX_K3)
-    rms, K, dist, _, _ = cv2.calibrateCamera(objp, imgp, size, K0.copy(),
-                                             np.zeros((1, 5)), flags=flags)
-    return K, dist, float(rms)
-
-
 def carve_object(folder, meta, pipe=None):
     """pipe=None -> carve the HAND masks (ideal silhouettes). pipe set -> carve the REAL
     seg-model masks (matches exactly what run_images_charuco produces at deploy)."""
@@ -79,8 +67,7 @@ def carve_object(folder, meta, pipe=None):
     cxy = board_cm.getChessboardCorners()[:, :2].mean(axis=0)
 
     # pass 1: detect the board in every photo + gather points for focal calibration
-    dets, objp, imgp, n_imgs, n_board = [], [], [], 0, 0
-    size = None
+    dets, n_imgs, n_board = [], 0, 0
     for img_path in sorted(glob.glob(os.path.join(folder, "*.jpg")) +
                            glob.glob(os.path.join(folder, "*.jpeg")) +
                            glob.glob(os.path.join(folder, "*.png"))):
@@ -92,33 +79,27 @@ def carve_object(folder, meta, pipe=None):
         if bgr is None:
             continue
         h, w = bgr.shape[:2]
-        size = (w, h)
         cc, ci = detect_board(detector, bgr)
         if ci is None or len(ci) < MIN_CORNERS:
             continue
-        op, ip = board_cm.matchImagePoints(cc, ci)
-        if op is None or len(op) < MIN_CORNERS:
-            continue
         n_board += 1
-        objp.append(op.reshape(-1, 3).astype(np.float32))
-        imgp.append(ip.reshape(-1, 2).astype(np.float32))
         dets.append((img_path, base, cc, ci, (h, w)))
 
     if len(dets) < 3:
         return None, {"n_imgs": n_imgs, "n_board": n_board, "n_mask": 0, "n_views": 0}
 
-    K0, _ = fov_intrinsics(size[0], size[1], 65.0)
-    try:
-        K, dist, rms = _calibrate_focal(objp, imgp, size, K0)
-    except cv2.error:
-        K, dist, rms = K0, np.zeros((1, 5)), None
+    sizes = [(w, h) for *_, (h, w) in dets]
+    size = common_image_size(sizes)
+    calib = calibrate_focal(spec, [(cc, ci) for _, _, cc, ci, _ in dets], size, sizes=sizes)
+    K, dist, rms = calib or (*fov_intrinsics(size[0], size[1], 65.0), None)
     hfov = float(np.degrees(2 * np.arctan((size[0] / 2.0) / K[0, 0])))
 
     # pass 2: pose each view with the calibrated focal, take its silhouette (hand mask or
     # the real seg model), carve
     views, n_mask = [], 0
     for img_path, base, cc, ci, (h, w) in dets:
-        pose = estimate_pose_cm(spec, cc, ci, K, dist)
+        Kv = intrinsics_for_size(K, size, (w, h))
+        pose = estimate_pose_cm(spec, cc, ci, Kv, dist)
         if pose is None:
             continue
         if pipe is not None:
@@ -130,7 +111,7 @@ def carve_object(folder, meta, pipe=None):
             continue
         n_mask += 1
         R, t, _ = pose
-        views.append(View(K=K, R=R, t=t, mask=mask))
+        views.append(View(K=Kv, R=R, t=t, mask=mask))
 
     if len(views) < 3:
         return None, {"n_imgs": n_imgs, "n_board": n_board, "n_mask": n_mask,

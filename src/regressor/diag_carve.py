@@ -16,12 +16,12 @@ import glob
 import json
 import os
 
-import cv2
 import numpy as np
 
 from src.charuco import (BoardSpec, get_detector, detect_board, estimate_pose_cm,
-                         fov_intrinsics, make_board_cm)
-from src.regressor.carve_real import _calibrate_focal, _load_mask
+                         fov_intrinsics, make_board_cm, calibrate_focal,
+                         common_image_size, intrinsics_for_size)
+from src.regressor.carve_real import _load_mask
 from web.pipeline import _read_image
 from src.paths import ROOT
 
@@ -47,7 +47,7 @@ def diag_object(folder, meta, hfov_mode="calib"):
     board_cm = make_board_cm(spec)
     cxy = board_cm.getChessboardCorners()[:, :2].mean(axis=0)
 
-    dets, objp, imgp, size = [], [], [], None
+    dets = []
     for img_path in sorted(glob.glob(os.path.join(folder, "*.jpg"))):
         base = os.path.basename(img_path)
         if base.startswith("mask_"):
@@ -55,33 +55,25 @@ def diag_object(folder, meta, hfov_mode="calib"):
         bgr = _read_image(img_path)
         if bgr is None:
             continue
-        h, w = bgr.shape[:2]; size = (w, h)
+        h, w = bgr.shape[:2]
         cc, ci = detect_board(detector, bgr)
         if ci is None or len(ci) < MIN_CORNERS:
             continue
-        op, ip = board_cm.matchImagePoints(cc, ci)
-        if op is None or len(op) < MIN_CORNERS:
-            continue
-        objp.append(op.reshape(-1, 3).astype(np.float32))
-        imgp.append(ip.reshape(-1, 2).astype(np.float32))
         dets.append((img_path, base, cc, ci, (h, w)))
     if len(dets) < 3:
         return None
 
-    K0, _ = fov_intrinsics(size[0], size[1], 65.0)
-    if hfov_mode == "calib":
-        try:
-            K, dist, rms = _calibrate_focal(objp, imgp, size, K0)
-        except cv2.error:
-            K, dist, rms = K0, np.zeros((1, 5)), None
-    else:
-        K, dist, rms = K0, np.zeros((1, 5)), None
+    sizes = [(w, h) for *_, (h, w) in dets]
+    size = common_image_size(sizes)
+    calib = (calibrate_focal(spec, [(cc, ci) for _, _, cc, ci, _ in dets], size, sizes=sizes)
+             if hfov_mode == "calib" else None)
+    K, dist, rms = calib or (*fov_intrinsics(size[0], size[1], 65.0), None)
     hfov = float(np.degrees(2 * np.arctan((size[0] / 2.0) / K[0, 0])))
-    Kinv = np.linalg.inv(K)
 
     origins, dirs, cam_dists, elevs = [], [], [], []
     for img_path, base, cc, ci, (h, w) in dets:
-        pose = estimate_pose_cm(spec, cc, ci, K, dist)
+        Kv = intrinsics_for_size(K, size, (w, h))
+        pose = estimate_pose_cm(spec, cc, ci, Kv, dist)
         if pose is None:
             continue
         R, t, _ = pose
@@ -91,7 +83,7 @@ def diag_object(folder, meta, hfov_mode="calib"):
             continue
         ys, xs = np.nonzero(mask)
         u, v = float(xs.mean()), float(ys.mean())
-        ray_cam = Kinv @ np.array([u, v, 1.0]); ray_cam /= np.linalg.norm(ray_cam)
+        ray_cam = np.linalg.solve(Kv, np.array([u, v, 1.0])); ray_cam /= np.linalg.norm(ray_cam)
         d_world = R.T @ ray_cam; d_world /= np.linalg.norm(d_world)
         C = -R.T @ t
         origins.append(C); dirs.append(d_world)
