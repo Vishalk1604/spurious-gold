@@ -26,9 +26,10 @@ from src.charuco import BoardSpec, fov_intrinsics, make_board_cm
 from src.synth.procedural import random_shape, rest_pose
 from src.synth.silhouette import rasterize_silhouette, lookat_cv
 from src.carving.space_carving import View, estimate_volume, view_geometry
+from src.paths import ROOT
 
-OUT = "E:/Spurious-Gold/dataset/regressor/capture_hull_data.csv"
-ASSETS = "E:/Spurious-Gold/assets"
+OUT = f"{ROOT}/dataset/regressor/capture_hull_data.csv"
+ASSETS = f"{ROOT}/assets"
 SIZE, HFOV = 1024, 62.0
 VOXEL, ALLOW_MISS = 0.04, 1          # allow_miss=1: tolerate the single worst view per voxel,
                                      # matching real ~0.92-IoU seg masks (strict AND erodes the

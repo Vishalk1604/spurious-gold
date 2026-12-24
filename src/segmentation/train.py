@@ -20,8 +20,9 @@ from torch.utils.data import DataLoader
 import segmentation_models_pytorch as smp
 
 from src.segmentation.dataset import SegDataset
+from src.paths import ROOT
 
-RUNS = "E:/Spurious-Gold/runs/seg"
+RUNS = f"{ROOT}/runs/seg"
 
 
 def dice_loss(logits, target, eps=1.0):

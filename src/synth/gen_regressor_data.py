@@ -17,9 +17,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 from src.carving.space_carving import View, estimate_volume
 from src.synth.procedural import random_shape, rest_pose
 from src.synth.silhouette import rasterize_silhouette, rig_views
+from src.paths import ROOT
 
-OUT_CSV = "E:/Spurious-Gold/dataset/regressor/synth_hull_data.csv"
-ASSET_DIR = "E:/Spurious-Gold/assets"
+OUT_CSV = f"{ROOT}/dataset/regressor/synth_hull_data.csv"
+ASSET_DIR = f"{ROOT}/assets"
 SIZE = 1024
 FOV = 50.0             # matches the UE viewport; carving is crop-invariant so this
                        # only affects rasterization resolution, not the hull.

@@ -6,7 +6,7 @@ every photo (board frame, cm) -> resolve the planar pose flip. Silhouettes come 
 the hand-labelled masks (mask_<stem>.png, ideal) or the real board-crop seg model (deploy).
 
 Poses and seg masks are cached under runs/recon_cache/ so experiments re-run in seconds.
-Paths are repo-relative (the old scripts hard-code E:/Spurious-Gold).
+Paths are repo-relative.
 """
 from __future__ import annotations
 

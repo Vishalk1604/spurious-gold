@@ -31,8 +31,10 @@ import joblib
 import numpy as np
 from sklearn.ensemble import GradientBoostingRegressor
 
-REG_DIR = "E:/Spurious-Gold/dataset/regressor"
-OUT = "E:/Spurious-Gold/runs/regressor"
+from src.paths import ROOT
+
+REG_DIR = f"{ROOT}/dataset/regressor"
+OUT = f"{ROOT}/runs/regressor"
 FEATURES = ["v_hull_cm3", "bbox_z_cm", "bbox_horiz_min_cm", "bbox_horiz_max_cm",
             "flatness", "aspect_long", "fill_ratio", "n_views"]
 TRAIN_MIN_HULL = 0.01     # cm^3; below this the hull is too degenerate to fit on

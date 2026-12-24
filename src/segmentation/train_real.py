@@ -27,10 +27,11 @@ from torch.utils.data import DataLoader, Dataset
 import segmentation_models_pytorch as smp
 
 from src.charuco import BoardSpec, get_detector, detect_board
+from src.paths import ROOT
 
-REAL = "E:/Spurious-Gold/dataset/real"
-OUT = "E:/Spurious-Gold/runs/seg_real"
-INIT_CKPT = "E:/Spurious-Gold/runs/seg/best.pt"     # v2 synthetic model to fine-tune from
+REAL = f"{ROOT}/dataset/real"
+OUT = f"{ROOT}/runs/seg_real"
+INIT_CKPT = f"{ROOT}/runs/seg/best.pt"     # v2 synthetic model to fine-tune from
 IMEAN = np.array([0.485, 0.456, 0.406], np.float32)
 ISTD = np.array([0.229, 0.224, 0.225], np.float32)
 CROP_FRAC = 0.60                                    # crop side = this * board corner-span

@@ -15,9 +15,10 @@ import numpy as np
 from src.charuco import BoardSpec
 from src.regressor.carve_real import NOMINAL_DENSITY
 from web.pipeline import Pipeline, run_images_charuco
+from src.paths import ROOT
 
 OBJS = ["06", "12", "08", "04", "01", "05", "10", "09"]
-OUT = "E:/Spurious-Gold/web/static/real"
+OUT = f"{ROOT}/web/static/real"
 
 
 def spec_for(bar):

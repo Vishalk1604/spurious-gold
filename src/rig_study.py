@@ -24,6 +24,7 @@ import trimesh
 from src.charuco import fov_intrinsics
 from src.synth.silhouette import rasterize_silhouette, lookat_cv
 from src.carving.space_carving import View, estimate_volume
+from src.paths import ROOT
 
 SIZE = 1024
 HFOV = 60.0
@@ -63,7 +64,7 @@ def poses(layout, aim):
 
 def load_objects():
     objs = []
-    for p in sorted(glob.glob("E:/Spurious-Gold/assets/*.obj")):
+    for p in sorted(glob.glob(f"{ROOT}/assets/*.obj")):
         try:
             m = trimesh.load(p, force="mesh")
             if m.is_watertight and 0.1 < abs(m.volume) < 60:   # skip sub-0.1cm3 (they abstain)

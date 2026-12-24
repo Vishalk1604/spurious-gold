@@ -17,7 +17,9 @@ import numpy as np
 import torch
 from torch.utils.data import Dataset
 
-RENDERS = "E:/Spurious-Gold/dataset/renders"
+from src.paths import ROOT
+
+RENDERS = f"{ROOT}/dataset/renders"
 VAL_OBJECTS = {"Upload_5996235"}          # held-out shapes
 
 

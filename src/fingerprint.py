@@ -27,9 +27,10 @@ import cv2
 import numpy as np
 
 from src.carving.space_carving import View, estimate_volume
+from src.paths import ROOT
 
 BOUNDS_MIN, BOUNDS_MAX, VOXEL, ALLOW_MISS = [-3, -3, 0], [3, 3, 3], 0.03, 1
-REG = "E:/Spurious-Gold/runs/regressor/correction.joblib"
+REG = f"{ROOT}/runs/regressor/correction.joblib"
 SHAPE = ["bbox_z_cm", "bbox_horiz_min_cm", "bbox_horiz_max_cm", "fill_ratio", "flatness", "aspect_long"]
 
 # tolerances: (match-below, mismatch-above)
@@ -147,7 +148,7 @@ def main():
         for x in r["evidence"]:
             print(f"   {x['feature']:14s} ref {x['ref']}  new {x['new']}  Δ {x['delta']}  -> {x['verdict']}")
     else:  # selftest on the synthetic v2 renders (enroll var0, verify all)
-        base = "E:/Spurious-Gold/dataset/renders"
+        base = f"{ROOT}/dataset/renders"
         objs = sorted(os.path.basename(os.path.dirname(p)) for p in glob.glob(base + "/*/var0"))
         fps = {}
         for o in objs:

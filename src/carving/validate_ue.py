@@ -12,9 +12,10 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 from src.carving.space_carving import View, estimate_volume
+from src.paths import ROOT
 
-RENDERS = "E:/Spurious-Gold/dataset/renders"
-OUT_CSV = "E:/Spurious-Gold/dataset/regressor/ue_hull_data.csv"
+RENDERS = f"{ROOT}/dataset/renders"
+OUT_CSV = f"{ROOT}/dataset/regressor/ue_hull_data.csv"
 VOXEL = 0.03          # cm
 BOUNDS_MIN, BOUNDS_MAX = [-3, -3, 0], [3, 3, 3]
 # Carving policy (shared with gen_regressor_data + web/pipeline): an occluded view

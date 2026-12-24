@@ -29,10 +29,11 @@ from src.charuco import (BoardSpec, get_detector, detect_board, estimate_pose_cm
                          fov_intrinsics, make_board_cm)
 from web.pipeline import (CAPTURE_HALF_XY_CM, CAPTURE_HEIGHT_CM, CAPTURE_VOXEL,
                           CAPTURE_ALLOW_MISS, _read_image)
+from src.paths import ROOT
 
-REAL = "E:/Spurious-Gold/dataset/real"
-OUT = "E:/Spurious-Gold/dataset/regressor/real_gold_hull_data.csv"
-OUT_HAND = "E:/Spurious-Gold/dataset/regressor/real_gold_hull_hand.csv"
+REAL = f"{ROOT}/dataset/real"
+OUT = f"{ROOT}/dataset/regressor/real_gold_hull_data.csv"
+OUT_HAND = f"{ROOT}/dataset/regressor/real_gold_hull_hand.csv"
 MIN_CORNERS = 6
 
 # Nominal jewelry densities (g/cm^3) for the TRUE-volume label. Genuine gold, so the

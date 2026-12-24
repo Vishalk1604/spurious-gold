@@ -18,13 +18,14 @@ import numpy as np
 
 from src.regressor.train import (FEATURES as BASE_FEATURES, gbm, TRAIN_MIN_HULL,
                                  ABSTAIN_MIN_HULL, UE_WEIGHT)
+from src.paths import ROOT
 
 # + capture-geometry features so the correction ADAPTS to freehand view distributions
 FEATURES = BASE_FEATURES + ["max_elev_deg", "azim_gap_deg"]
 
-DATA = "E:/Spurious-Gold/dataset/regressor/capture_hull_data.csv"
-OUT = "E:/Spurious-Gold/runs/regressor/correction_capture.joblib"
-STATS = "E:/Spurious-Gold/runs/regressor/stats_capture.json"
+DATA = f"{ROOT}/dataset/regressor/capture_hull_data.csv"
+OUT = f"{ROOT}/runs/regressor/correction_capture.joblib"
+STATS = f"{ROOT}/runs/regressor/stats_capture.json"
 
 
 def load(path):

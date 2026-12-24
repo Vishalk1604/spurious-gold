@@ -8,9 +8,10 @@ from sklearn.linear_model import LinearRegression, HuberRegressor
 from sklearn.ensemble import RandomForestRegressor
 
 from src.regressor.train import gbm
+from src.paths import ROOT
 
-PRIOR = "E:/Spurious-Gold/dataset/regressor/capture_hull_data.csv"
-REAL = "E:/Spurious-Gold/dataset/regressor/real_gold_hull_data.csv"
+PRIOR = f"{ROOT}/dataset/regressor/capture_hull_data.csv"
+REAL = f"{ROOT}/dataset/regressor/real_gold_hull_data.csv"
 FEATS10 = ["v_hull_cm3", "bbox_z_cm", "bbox_horiz_min_cm", "bbox_horiz_max_cm", "flatness",
            "aspect_long", "fill_ratio", "n_views", "max_elev_deg", "azim_gap_deg"]
 

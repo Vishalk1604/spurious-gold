@@ -22,8 +22,9 @@ import numpy as np
 from src.charuco import BoardSpec
 from src.regressor.carve_real import NOMINAL_DENSITY
 from web.pipeline import Pipeline, run_images_charuco
+from src.paths import ROOT
 
-REAL = "E:/Spurious-Gold/dataset/real"
+REAL = f"{ROOT}/dataset/real"
 
 
 def main():
@@ -33,7 +34,7 @@ def main():
     # un-enrolled objects don't pollute the number.
     import csv
     enrolled = set()
-    csvp = "E:/Spurious-Gold/dataset/regressor/real_gold_hull_data.csv"
+    csvp = f"{ROOT}/dataset/regressor/real_gold_hull_data.csv"
     if os.path.exists(csvp):
         for r in csv.DictReader(open(csvp)):
             enrolled.add(r["object"].replace("realgold_", ""))
@@ -84,7 +85,7 @@ def main():
     json.dump({"rows": rows,
                "median_pct": round(float(100 * np.median(errs)), 2) if errs else None,
                "mean_pct": round(float(100 * np.mean(errs)), 2) if errs else None},
-              open("E:/Spurious-Gold/runs/regressor/validate_real.json", "w"), indent=2)
+              open(f"{ROOT}/runs/regressor/validate_real.json", "w"), indent=2)
 
 
 if __name__ == "__main__":

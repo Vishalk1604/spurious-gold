@@ -7,7 +7,9 @@ import glob
 import json
 import os
 
-BASE = "E:/Spurious-Gold/dataset/real"
+from src.paths import ROOT
+
+BASE = f"{ROOT}/dataset/real"
 IMG = (".jpg", ".jpeg", ".png", ".webp")
 
 

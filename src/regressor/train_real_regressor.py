@@ -23,6 +23,7 @@ import joblib
 import numpy as np
 
 from src.regressor.train import gbm, TRAIN_MIN_HULL, ABSTAIN_MIN_HULL
+from src.paths import ROOT
 
 # Only 12 real objects -> a 10-feature model overfits and generalizes at ~13% median /
 # 18% mean. A compact 3-feature set (size + compactness + tall-vs-flat) is the honest
@@ -31,11 +32,11 @@ from src.regressor.train import gbm, TRAIN_MIN_HULL, ABSTAIN_MIN_HULL
 # flatness resolve compact-vs-thin. More features only fit noise until we have more objects.
 FEATURES = ["v_hull_cm3", "fill_ratio", "flatness"]
 
-REG = "E:/Spurious-Gold/dataset/regressor"
+REG = f"{ROOT}/dataset/regressor"
 PRIOR_CSV = os.path.join(REG, "capture_hull_data.csv")
 REAL_CSV = os.path.join(REG, "real_gold_hull_data.csv")
-OUT = "E:/Spurious-Gold/runs/regressor/correction_capture.joblib"
-STATS = "E:/Spurious-Gold/runs/regressor/stats_real_capture.json"
+OUT = f"{ROOT}/runs/regressor/correction_capture.joblib"
+STATS = f"{ROOT}/runs/regressor/stats_real_capture.json"
 WEIGHTS = [5, 10, 15, 20, 30, 50]
 
 

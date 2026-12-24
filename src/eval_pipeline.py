@@ -25,9 +25,10 @@ from web.pipeline import (BOUNDS_MAX, BOUNDS_MIN, VOXEL, ALLOW_MISS,
                           Pipeline, run_folder)
 from src.carving.space_carving import View, estimate_volume
 from src.density import assess
+from src.paths import ROOT
 
-RENDERS = "E:/Spurious-Gold/dataset/renders"
-OUT = "E:/Spurious-Gold/runs/eval_pipeline_v2.json"
+RENDERS = f"{ROOT}/dataset/renders"
+OUT = f"{ROOT}/runs/eval_pipeline_v2.json"
 GOLD_DENSITY_22K = 17.65      # g/cm^3 (mid 22K band) -> genuine weight for the object
 BRASS_DENSITY = 8.5           # g/cm^3 plated-brass fake at the SAME declared karat
 

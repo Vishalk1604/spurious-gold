@@ -23,8 +23,9 @@ from src.charuco import (BoardSpec, get_detector, detect_board, estimate_pose_cm
                          fov_intrinsics, make_board_cm)
 from src.regressor.carve_real import _calibrate_focal, _load_mask
 from web.pipeline import _read_image
+from src.paths import ROOT
 
-REAL = "E:/Spurious-Gold/dataset/real"
+REAL = f"{ROOT}/dataset/real"
 MIN_CORNERS = 6
 
 
